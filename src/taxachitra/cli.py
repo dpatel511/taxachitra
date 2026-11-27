@@ -101,14 +101,20 @@ def _run_check(args: argparse.Namespace) -> int:
         _print_diagnostics(entry, args.quiet)
         entries.append(entry)
         status = max(status, EXIT_FOR_STATUS[entry["status"]])
-    if args.json is not None:
-        summary = {"format_version": 1, "tool_version": __version__, "inputs": entries}
-        try:
-            _write_text(json.dumps(summary, indent=2) + "\n", args.json)
-        except OSError as exc:
-            _log(f"{args.json}: error write_failed: {exc}")
-            return RUNTIME
+    if args.json is not None and not _write_summary(entries, args.json):
+        return RUNTIME
     return status
+
+
+def _write_summary(entries: list[dict], dest: str) -> bool:
+    """The JSON summary of check and chart --json; False (after logging) if it cannot be written."""
+    summary = {"format_version": 1, "tool_version": __version__, "inputs": entries}
+    try:
+        _write_text(json.dumps(summary, indent=2) + "\n", dest)
+    except OSError as exc:
+        _log(f"{dest}: error write_failed: {exc}")
+        return False
+    return True
 
 
 def _run_chart(args: argparse.Namespace) -> int:
@@ -133,13 +139,8 @@ def _run_chart(args: argparse.Namespace) -> int:
         except OSError as exc:
             _log(f"{args.output}: error write_failed: {exc}")
             status = RUNTIME
-    if args.json is not None:
-        summary = {"format_version": 1, "tool_version": __version__, "inputs": entries}
-        try:
-            _write_text(json.dumps(summary, indent=2) + "\n", args.json)
-        except OSError as exc:
-            _log(f"{args.json}: error write_failed: {exc}")
-            return RUNTIME
+    if args.json is not None and not _write_summary(entries, args.json):
+        return RUNTIME
     return status
 
 
