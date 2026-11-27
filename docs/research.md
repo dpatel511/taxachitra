@@ -72,7 +72,7 @@ Seen only as search results (not opened): a Biostars thread on Kraken2 output wi
 | **Krona text / XML** | See section 3. |
 
 ## 7. Visualisation literature [partial]
-- Woodburn et al., *Interactive Visualisation of Hierarchical Quantitative Data: An Evaluation* (2019; Consensus search abstract): in a pilot the sunburst chart was the least preferred; in a controlled study with 12 participants, treemaps were slowest and least accurate for hierarchy understanding, while icicle plots and a semicircular "sundown" chart performed similarly, with a slight preference for the icicle plot. Small study; not about taxonomy data.
+- Woodburn et al., *Interactive Visualisation of Hierarchical Quantitative Data: An Evaluation* (arXiv:1908.01277v3; [read: abstract and result sentences of the HTML full text, 2026-11-27]): a 6-person pilot compared four charts and the sunburst was the least preferred. The sunburst was not in the 12-person controlled study, where treemap was slower than icicle and a semicircular "sundown" chart on several tasks, less accurate on one (Friedman p = .0498) and less preferred than icicle (p = .0218); icicle and sundown did not differ significantly. Small study; not about taxonomy data. More on user needs: [chart-user-needs.md](chart-user-needs.md).
 - Macquisten et al., *Evaluation of Hierarchical Visualization for Large and Small Hierarchies* (2020): found by the same search, abstract not read.
 - Each Consensus search returned three papers, so this is not a systematic review.
 
