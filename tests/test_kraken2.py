@@ -57,6 +57,17 @@ def test_crlf_line_endings():
     assert rep.ok and rep.lines_used == 10 and rep.total == 1000
 
 
+@pytest.mark.parametrize("odd", [chr(0x0C), chr(0x2028)])
+def test_form_feed_or_line_separator_in_name_is_not_a_line_break(tmp_path, odd):
+    text = tsv((100.0, 5, 0, "R", 1, "root"), (100.0, 5, 5, "S", 562, f"  E{odd}coli"))
+    assert len(text.splitlines()) == 3      # str.splitlines would break this row in two
+    p = tmp_path / "r"
+    p.write_bytes(text.encode("utf-8"))
+    rep = read_report(p)
+    assert (rep.lines_total, rep.lines_used) == (2, 2)
+    assert rep.by_taxid[562].name == f"E{odd}coli"
+
+
 def test_blank_lines_are_skipped_and_counted():
     rep = parse_report(["\n"] + tsv((100.0, 5, 5, "R", 1, "root")).splitlines(True) + ["   \n"])
     assert (rep.lines_total, rep.lines_used, rep.lines_skipped) == (3, 1, 2)
