@@ -1,0 +1,202 @@
+"""Parse a Kraken2 report into a tree and reconcile it with its own numbers.
+
+Format source: Kraken2 manual (docs/research.md section 6). Six tab-separated
+fields: percentage of fragments in the clade, clade fragments, fragments
+assigned directly, rank code, NCBI taxid, name indented by two spaces per
+level. The hierarchy is only the indentation.
+
+Not supported (reported as a problem, never guessed): reports written with
+``--report-minimizer-data`` (eight fields) and ``--use-mpa-style``.
+
+Nothing here raises on bad data. Every input line is counted as used, skipped
+or rejected, and every inconsistency is returned as a Problem.
+
+Bracken-written reports use the same six fields but need not reconcile: in
+Bracken's sample report some clade counts exceed direct + children
+(docs/research.md section 6). Pass ``bracken=True`` to report clade mismatches
+as warnings; the caller decides, the format is not guessed. Counts are never
+adjusted.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Iterable, Optional
+
+RANK_RE = re.compile(r"^(U|R|D|K|P|C|O|F|G|S)([0-9]*)$")
+PCT_TOLERANCE = 0.005 + 1e-9  # the report prints two decimals
+MAX_COUNT = 2**63 - 1  # no real read count is larger; also keeps float arithmetic safe
+
+
+@dataclass
+class Problem:
+    line_no: Optional[int]  # 1-based; None for whole-report problems
+    code: str
+    message: str
+    severity: str = "error"  # "error" or "warning"
+    delta: Optional[int] = None  # clade_mismatch: clade - (direct + children)
+
+
+@dataclass
+class Node:
+    line_no: int
+    taxid: int
+    name: str
+    rank: str
+    depth: int
+    pct: float
+    clade_count: int
+    direct_count: int
+    parent: Optional["Node"] = field(default=None, repr=False)
+    children: list["Node"] = field(default_factory=list, repr=False)
+
+
+@dataclass
+class Report:
+    nodes: list[Node] = field(default_factory=list)  # file order
+    roots: list[Node] = field(default_factory=list)  # depth-0 rows (U, R)
+    by_taxid: dict[int, Node] = field(default_factory=dict)  # first occurrence
+    problems: list[Problem] = field(default_factory=list)
+    lines_total: int = 0
+    lines_used: int = 0
+    lines_skipped: int = 0  # blank lines only
+    lines_rejected: int = 0
+
+    @property
+    def total(self) -> int:
+        """Total fragments: sum of the clade counts of the top-level rows."""
+        return sum(n.clade_count for n in self.roots)
+
+    @property
+    def errors(self) -> list[Problem]:
+        return [p for p in self.problems if p.severity == "error"]
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def parse_report(lines: Iterable[str], bracken: bool = False) -> Report:
+    rep = Report()
+    stack: list[Node] = []
+
+    for line_no, raw in enumerate(lines, start=1):
+        rep.lines_total += 1
+        line = raw.rstrip("\r\n")
+        if not line.strip():
+            rep.lines_skipped += 1
+            continue
+        if any("\udc80" <= c <= "\udcff" for c in line):  # surrogateescape'd byte
+            _problem(rep, line_no, "bad_encoding", "line is not valid UTF-8")
+            rep.lines_rejected += 1
+            continue
+
+        node = _parse_row(line, line_no, rep, stack)
+        if node is None:
+            rep.lines_rejected += 1
+            continue
+        rep.lines_used += 1
+        rep.nodes.append(node)
+        if node.parent is None:
+            rep.roots.append(node)
+        else:
+            node.parent.children.append(node)
+        if node.taxid in rep.by_taxid:
+            _problem(rep, line_no, "duplicate_taxid",
+                     f"taxid {node.taxid} already seen on line "
+                     f"{rep.by_taxid[node.taxid].line_no}")
+        else:
+            rep.by_taxid[node.taxid] = node
+        stack[node.depth:] = [node]
+
+    if not rep.nodes:
+        _problem(rep, None, "empty_report", "no data rows")
+    _reconcile(rep, "warning" if bracken else "error")
+    return rep
+
+
+def read_report(path: str, bracken: bool = False) -> Report:
+    with open(path, "r", encoding="utf-8", errors="surrogateescape", newline="") as fh:
+        return parse_report(fh, bracken)
+
+
+def _problem(rep: Report, line_no, code, message, severity="error", delta=None) -> None:
+    rep.problems.append(Problem(line_no, code, message, severity, delta))
+
+
+def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optional[Node]:
+    fields = line.split("\t")
+    if len(fields) != 6:
+        _problem(rep, line_no, "field_count",
+                 f"expected 6 tab-separated fields, found {len(fields)}"
+                 + (" (minimizer-data report is not supported)" if len(fields) == 8 else ""))
+        return None
+    pct_s, clade_s, direct_s, rank, taxid_s, name_field = fields
+
+    try:
+        pct = float(pct_s)
+        clade = _count(clade_s)
+        direct = _count(direct_s)
+        taxid = int(taxid_s)
+    except ValueError as exc:
+        _problem(rep, line_no, "bad_number", str(exc))
+        return None
+    if taxid < 0:
+        _problem(rep, line_no, "bad_number", f"negative taxid {taxid}")
+        return None
+
+    if not RANK_RE.match(rank):
+        _problem(rep, line_no, "unknown_rank", f"unrecognised rank code {rank!r}")
+        return None
+
+    name = name_field.lstrip(" ")
+    indent = len(name_field) - len(name)
+    if not name:
+        _problem(rep, line_no, "empty_name", "empty name field")
+        return None
+    if indent % 2:
+        _problem(rep, line_no, "odd_indent", f"indentation of {indent} spaces is not a multiple of 2")
+        return None
+    depth = indent // 2
+    if depth > len(stack):
+        _problem(rep, line_no, "indent_jump",
+                 f"depth {depth} has no parent (previous row reaches depth {len(stack) - 1})")
+        return None
+
+    parent = stack[depth - 1] if depth else None
+    return Node(line_no, taxid, name, rank, depth, pct, clade, direct, parent)
+
+
+def _count(s: str) -> int:
+    n = int(s)
+    if n < 0:
+        raise ValueError(f"negative count {n}")
+    if n > MAX_COUNT:
+        raise ValueError("count is larger than a signed 64-bit integer")
+    return n
+
+
+def _reconcile(rep: Report, mismatch_severity: str) -> None:
+    for n in rep.nodes:
+        child_sum = sum(c.clade_count for c in n.children)
+        delta = n.clade_count - n.direct_count - child_sum
+        if delta:
+            _problem(rep, n.line_no, "clade_mismatch",
+                     f"{n.name!r} (taxid {n.taxid}): clade count {n.clade_count} != "
+                     f"direct {n.direct_count} + children {child_sum} (delta {delta:+d})",
+                     severity=mismatch_severity, delta=delta)
+        if n.depth == 0 and n.rank not in ("U", "R"):
+            _problem(rep, n.line_no, "unexpected_top_level",
+                     f"top-level row {n.name!r} has rank {n.rank!r}, expected U or R",
+                     severity="warning")
+
+    total = rep.total
+    if total:
+        for n in rep.nodes:
+            expected = 100.0 * n.clade_count / total
+            if abs(n.pct - expected) > PCT_TOLERANCE:
+                _problem(rep, n.line_no, "pct_mismatch",
+                         f"{n.name!r}: percentage {n.pct} != {expected:.4f} "
+                         f"(clade {n.clade_count} of total {total})",
+                         severity="warning")

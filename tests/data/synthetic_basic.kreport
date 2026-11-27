@@ -1,0 +1,10 @@
+20.00	200	200	U	0	unclassified
+80.00	800	10	R	1	root
+79.00	790	0	R1	131567	  cellular organisms
+60.00	600	50	D	2	    Bacteria
+40.00	400	0	P	1224	      Pseudomonadota
+40.00	400	100	G	561	        Escherichia
+30.00	300	200	S	562	          Escherichia coli
+10.00	100	100	S1	83333	            Escherichia coli K-12
+15.00	150	150	P	1239	      Bacillota
+19.00	190	190	D	2759	    Eukaryota

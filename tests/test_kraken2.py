@@ -1,0 +1,244 @@
+"""Kraken2 report parsing and reconciliation.
+
+Expected numbers are written by hand from the synthetic input files, not taken
+from another converter's output.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from taxachitra.kraken2 import parse_report, read_report
+
+DATA = Path(__file__).parent / "data"
+
+
+def tsv(*rows):
+    return "\n".join("\t".join(map(str, r)) for r in rows) + "\n"
+
+
+def codes(rep, severity="error"):
+    return sorted(p.code for p in rep.problems if p.severity == severity)
+
+
+# --- the synthetic file on disk -------------------------------------------
+
+def test_basic_file_totals_and_accounting():
+    rep = read_report(DATA / "synthetic_basic.kreport")
+    assert rep.ok and rep.problems == []
+    assert (rep.lines_total, rep.lines_used, rep.lines_skipped, rep.lines_rejected) == (10, 10, 0, 0)
+    assert rep.total == 1000
+    assert rep.by_taxid[0].clade_count == 200      # unclassified
+    assert rep.by_taxid[1].clade_count == 800      # root
+    assert rep.by_taxid[2].clade_count == 600      # Bacteria
+    assert rep.by_taxid[2759].clade_count == 190   # Eukaryota
+    assert rep.by_taxid[562].direct_count == 200
+
+
+def test_basic_file_tree_and_numbered_rank():
+    rep = read_report(DATA / "synthetic_basic.kreport")
+    k12 = rep.by_taxid[83333]
+    assert k12.rank == "S1" and k12.parent is rep.by_taxid[562]
+    assert [r.taxid for r in rep.roots] == [0, 1]
+    assert [c.taxid for c in rep.by_taxid[2].children] == [1224, 1239]
+
+
+# --- input quirks that must not lose rows ---------------------------------
+
+def test_last_line_without_newline_is_counted():
+    text = (DATA / "synthetic_basic.kreport").read_text().rstrip("\n")
+    rep = parse_report(text.split("\n"))
+    assert rep.lines_used == 10 and rep.by_taxid[2759].clade_count == 190
+
+
+def test_crlf_line_endings():
+    text = (DATA / "synthetic_basic.kreport").read_text().replace("\n", "\r\n")
+    rep = parse_report(text.splitlines(keepends=True))
+    assert rep.ok and rep.lines_used == 10 and rep.total == 1000
+
+
+def test_blank_lines_are_skipped_and_counted():
+    rep = parse_report(["\n"] + tsv((100.0, 5, 5, "R", 1, "root")).splitlines(True) + ["   \n"])
+    assert (rep.lines_total, rep.lines_used, rep.lines_skipped) == (3, 1, 2)
+    assert rep.ok
+
+
+# --- cases that must be handled explicitly ---------------------------------
+
+def test_single_leaf_holds_100_percent():
+    # KrakenTools #110 / taxprofiler #746: the leaf count must stay 100, not 0.
+    rep = parse_report(tsv(
+        ("100.00", 100, 0, "R", 1, "root"),
+        ("100.00", 100, 100, "S", 562, "  Escherichia coli"),
+    ).splitlines(True))
+    assert rep.ok and rep.total == 100
+    assert rep.by_taxid[562].clade_count == 100
+    assert rep.by_taxid[1].direct_count == 0
+
+
+def test_report_without_unclassified_row():
+    rep = parse_report(tsv(
+        ("100.00", 50, 0, "R", 1, "root"),
+        ("100.00", 50, 50, "G", 561, "  Escherichia"),
+    ).splitlines(True))
+    assert rep.ok and rep.total == 50 and 0 not in rep.by_taxid
+
+
+def test_same_name_at_different_ranks_kept_apart():
+    rep = parse_report(tsv(
+        ("100.00", 10, 0, "R", 1, "root"),
+        ("100.00", 10, 0, "P", 100, "  Actinobacteria"),
+        ("100.00", 10, 10, "C", 200, "    Actinobacteria"),
+    ).splitlines(True))
+    assert rep.ok
+    assert rep.by_taxid[100].rank == "P" and rep.by_taxid[200].rank == "C"
+    assert rep.by_taxid[200].parent is rep.by_taxid[100]
+    assert len(rep.nodes) == 3
+
+
+def test_zero_count_rows_are_kept():
+    rep = parse_report(tsv(
+        ("100.00", 10, 10, "R", 1, "root"),
+        ("0.00", 0, 0, "D", 2, "  Bacteria"),
+    ).splitlines(True))
+    assert rep.ok and rep.lines_used == 2 and rep.by_taxid[2].clade_count == 0
+
+
+# --- problems are reported, not repaired ----------------------------------
+
+def test_clade_mismatch_is_an_error():
+    rep = parse_report(tsv(
+        ("100.00", 10, 0, "R", 1, "root"),
+        ("100.00", 9, 9, "S", 562, "  Escherichia coli"),   # root says 10, children give 9
+    ).splitlines(True))
+    assert not rep.ok and codes(rep) == ["clade_mismatch"]
+    assert rep.lines_used == 2                       # rows still counted, not dropped
+
+
+def test_bracken_clade_mismatch_is_a_warning_with_delta():
+    # The Bracken sample report has clade counts above direct + children
+    # (docs/research.md section 6); here root holds 3 reads no row accounts for.
+    rep = parse_report(tsv(
+        ("100.00", 100, 0, "R", 1, "root"),
+        ("97.00", 97, 97, "S", 562, "  Escherichia coli"),
+    ).splitlines(True), bracken=True)
+    assert rep.ok
+    [warning] = rep.problems
+    assert (warning.code, warning.severity, warning.line_no) == ("clade_mismatch", "warning", 1)
+    assert warning.delta == 3                        # clade - (direct + children)
+    assert "delta +3" in warning.message
+    assert rep.by_taxid[1].clade_count == 100        # the file's number is kept
+
+
+def test_bracken_negative_delta_keeps_its_sign():
+    rep = parse_report(tsv(
+        ("100.00", 10, 0, "R", 1, "root"),
+        ("120.00", 12, 12, "S", 562, "  Escherichia coli"),
+    ).splitlines(True), bracken=True)
+    [warning] = [p for p in rep.problems if p.code == "clade_mismatch"]
+    assert warning.severity == "warning" and warning.delta == -2
+
+
+def test_kraken2_clade_mismatch_error_carries_delta():
+    rep = parse_report(tsv(
+        ("100.00", 100, 0, "R", 1, "root"),
+        ("97.00", 97, 97, "S", 562, "  Escherichia coli"),
+    ).splitlines(True))
+    assert not rep.ok and [p.delta for p in rep.errors] == [3]
+
+
+def test_bracken_mode_does_not_soften_other_errors():
+    rep = parse_report(tsv(
+        ("100.00", 10, 10, "R", 1, "root"),
+        ("100.00", 10, "S", "S", 562, "  x"),
+    ).splitlines(True), bracken=True)
+    assert not rep.ok and codes(rep) == ["bad_number"]
+
+
+def test_read_report_passes_bracken_flag(tmp_path):
+    path = tmp_path / "sample.bracken.report"
+    path.write_text(tsv(
+        ("100.00", 100, 0, "R", 1, "root"),
+        ("97.00", 97, 97, "S", 562, "  Escherichia coli"),
+    ))
+    assert read_report(path, bracken=True).ok
+    assert not read_report(path).ok                  # the file name decides nothing
+
+
+def test_non_utf8_line_is_rejected_not_raised(tmp_path):
+    path = tmp_path / "latin1.kreport"
+    path.write_bytes(b"100.00\t10\t10\tR\t1\troot\n"
+                     b"0.00\t0\t0\tS\t562\t  caf\xe9\n")   # Latin-1 byte in a name
+    rep = read_report(path)
+    assert not rep.ok and codes(rep) == ["bad_encoding"]
+    assert (rep.lines_total, rep.lines_used, rep.lines_rejected) == (2, 1, 1)
+    assert rep.problems[0].line_no == 2
+
+
+def test_oversized_count_is_rejected_not_raised(tmp_path):
+    huge = "1" + "0" * 400                              # too large for the percentage check's float
+    path = tmp_path / "huge.kreport"
+    path.write_bytes(f"100.00\t10\t10\tR\t1\troot\n0.00\t{huge}\t0\tS\t562\t  x\n".encode())
+    rep = read_report(path)
+    assert codes(rep) == ["bad_number"]
+    assert (rep.lines_used, rep.lines_rejected, rep.problems[0].line_no) == (1, 1, 2)
+
+
+def test_largest_accepted_count_is_signed_64_bit():
+    big, over = 2**63 - 1, 2**63
+    assert parse_report([f"100.00\t{big}\t{big}\tR\t1\troot\n"]).ok
+    assert codes(parse_report([f"100.00\t{over}\t{over}\tR\t1\troot\n"])) == ["bad_number", "empty_report"]
+
+
+def test_non_ascii_utf8_name_is_kept(tmp_path):
+    path = tmp_path / "utf8.kreport"
+    path.write_bytes("100.00\t10\t10\tR\t1\tcafé\n".encode("utf-8"))
+    rep = read_report(path)
+    assert rep.ok and rep.by_taxid[1].name == "café"
+
+
+def test_percentage_mismatch_is_only_a_warning():
+    rep = parse_report(tsv(
+        ("99.00", 10, 10, "R", 1, "root"),
+    ).splitlines(True))
+    assert rep.ok and codes(rep, "warning") == ["pct_mismatch"]
+
+
+@pytest.mark.parametrize("row, code", [
+    (("100.00", 10, "S", 10, 562, "x"), "bad_number"),              # Bracken #105-style: rank in a count column
+    (("100.00", 10, 10, "X", 562, "  x"), "unknown_rank"),
+    (("100.00", 10, 10, "S", 562, "   x"), "odd_indent"),
+    (("100.00", 10, 10, "S", 562, "      x"), "indent_jump"),
+    (("100.00", 10, 10, "S", 562, "  "), "empty_name"),
+    (("100.00", -1, 0, "S", 562, "  x"), "bad_number"),
+    (("100.00", 10, 10, "S", 562, "  x", "extra"), "field_count"),
+])
+def test_bad_row_is_rejected_and_accounted(row, code):
+    good = ("100.00", 10, 0, "R", 1, "root")
+    rep = parse_report(tsv(good, row).splitlines(True))
+    assert code in codes(rep)
+    assert not rep.ok
+    assert (rep.lines_used, rep.lines_rejected) == (1, 1)
+    assert rep.lines_used + rep.lines_skipped + rep.lines_rejected == rep.lines_total
+
+
+def test_minimizer_data_report_is_flagged_not_misread():
+    rep = parse_report(tsv(("100.00", 10, 10, 5, 4, "R", 1, "root")).splitlines(True))
+    assert codes(rep).count("field_count") == 1
+    assert "minimizer" in rep.problems[0].message
+
+
+def test_duplicate_taxid_is_an_error():
+    rep = parse_report(tsv(
+        ("100.00", 20, 0, "R", 1, "root"),
+        ("50.00", 10, 10, "S", 562, "  a"),
+        ("50.00", 10, 10, "S", 562, "  b"),
+    ).splitlines(True))
+    assert "duplicate_taxid" in codes(rep)
+    assert rep.by_taxid[562].name == "a"            # first occurrence wins; both rows kept
+    assert len(rep.nodes) == 3
+
+
+def test_empty_input_is_not_ok():
+    rep = parse_report([])
+    assert not rep.ok and codes(rep) == ["empty_report"]
