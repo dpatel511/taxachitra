@@ -168,25 +168,28 @@ def one_row(n):
     return f"100.00\t{n}\t{n}\tR\t1\troot\n"
 
 
-@pytest.mark.parametrize("text", [
-    one_row(LIMIT + 1),
+@pytest.mark.parametrize("text, check_status", [
+    (one_row(LIMIT + 1), 0),
     # each row fits; the total does not
-    f"50.00\t{2**52}\t{2**52}\tU\t0\tunclassified\n50.00\t{2**52}\t{2**52}\tR\t1\troot\n",
+    (f"50.00\t{2**52}\t{2**52}\tU\t0\tunclassified\n50.00\t{2**52}\t{2**52}\tR\t1\troot\n", 0),
     # direct count alone exceeds (the report is also invalid for its clade sum)
-    f"100.00\t5\t{LIMIT + 1}\tR\t1\troot\n",
-], ids=["row", "total", "direct"])
-def test_count_too_large_is_an_error(tmp_path, capsys, text):
+    (f"100.00\t5\t{LIMIT + 1}\tR\t1\troot\n", 1),
+    # the counts fit; the taxid does not (the page joins and selects rows by taxid)
+    (f"100.00\t10\t10\tR\t{LIMIT + 1}\troot\n", 0),
+], ids=["row", "total", "direct", "taxid"])
+def test_count_too_large_is_an_error(tmp_path, capsys, text, check_status):
     p = report(tmp_path, "big", text)
     out, js = tmp_path / "c.html", tmp_path / "s.json"
     assert chart("-o", str(out), "--json", str(js), p) == 1
     assert f"{p}: error count_too_large:" in capsys.readouterr().err
     assert not out.exists()
     entry = json.loads(js.read_text())["inputs"][0]
-    assert main(["check", "--format", "kraken2", "--json", "-", p]) in (0, 1)
+    assert main(["check", "--format", "kraken2", "--json", "-", p]) == check_status
     plain = json.loads(capsys.readouterr().out)["inputs"][0]
     assert not any(q["code"] == "count_too_large" for q in plain["problems"])
     (extra,) = [q for q in entry["problems"] if q["code"] == "count_too_large"]
     assert (extra["line"], extra["severity"], extra["delta"]) == (None, "error", None)
+    assert "count" in extra["message"] and "taxid" in extra["message"] and "total" in extra["message"]
     assert entry["problems"] == plain["problems"] + [extra]
     assert entry["status"] == "invalid" and entry["errors"] == plain["errors"] + 1
     assert entry["lines"] == plain["lines"] and entry["total"] == plain["total"]
@@ -206,6 +209,21 @@ def test_largest_exact_count_is_accepted(tmp_path):
     assert chart("-o", str(out), p) == 0
     s = embedded(out.read_text(encoding="utf-8"))["samples"][0]
     assert s["total"] == LIMIT and s["nodes"][0][4] == LIMIT and s["nodes"][0][5] == LIMIT
+
+
+def test_largest_exact_taxid_is_accepted(tmp_path):
+    p = report(tmp_path, "big", f"100.00\t10\t10\tR\t{LIMIT}\troot\n")
+    out = tmp_path / "c.html"
+    assert chart("-o", str(out), p) == 0
+    text = out.read_text(encoding="utf-8")
+    assert embedded(text)["samples"][0]["nodes"][0][0] == LIMIT
+    assert f"[{LIMIT}," in text  # written as an integer, not in exponent form
+
+
+def test_check_accepts_a_taxid_above_the_chart_limit(tmp_path, capsys):
+    p = report(tmp_path, "big", f"100.00\t10\t10\tR\t{LIMIT + 1}\troot\n")
+    assert main(["check", "--format", "kraken2", p]) == 0
+    assert "count_too_large" not in capsys.readouterr().err
 
 
 # --- usage errors: nothing read or written ----------------------------------
@@ -230,6 +248,9 @@ def refused_with(argv, capsys, fragment):
     (["--names", "a,"], "empty"),
     (["--names", ",b"], "empty"),
     (["--names", "a,a"], "duplicate sample name: a"),
+    (["--names", "a\tb,a b"], "same TSV column names"),
+    (["--names", "a\rb,a b"], "same TSV column names"),
+    (["--names", "a b,a\nb"], "same TSV column names"),
     (["-o", "-", "--json", "-"], "both"),
     (["-o", "{a}"], "-o would overwrite an input file"),
     (["--json", "{b}"], "--json would overwrite an input file"),
@@ -237,7 +258,7 @@ def refused_with(argv, capsys, fragment):
     (["-o", "{dir}"], "-o must name a regular file"),
     (["--json", "{dir}"], "--json must name a regular file"),
 ], ids=["names-short", "names-long", "names-empty-last", "names-empty-first", "names-duplicate",
-        "both-stdout", "o-is-input", "json-is-input", "o-is-json", "o-is-dir", "json-is-dir"])
+        "names-tab", "names-cr", "names-lf", "both-stdout", "o-is-input", "json-is-input", "o-is-json", "o-is-dir", "json-is-dir"])
 def test_usage_errors_read_and_write_nothing(tmp_path, capsys, no_reading, extra, fragment):
     a, b = report(tmp_path, "a", GOOD), report(tmp_path, "b", GOOD)
     (tmp_path / "d").mkdir()
@@ -288,6 +309,13 @@ def test_output_equal_to_json_by_another_spelling(tmp_path, monkeypatch, capsys,
 def test_missing_arguments_exit_2(argv, capsys):
     assert refused(argv) == 2
     assert "usage:" in capsys.readouterr().err
+
+
+def test_top_level_help_names_both_commands(capsys):
+    assert refused(["-h"]) == 0
+    out = capsys.readouterr().out
+    description = out.split("\n\n")[1]
+    assert "Check" in description and "chart" in description
 
 
 def test_chart_help_goes_to_stdout(capsys):

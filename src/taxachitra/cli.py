@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import stat
 import sys
 import traceback
@@ -20,7 +21,9 @@ MAX_EXACT = 2**53 - 1  # the largest integer the page's JavaScript holds exactly
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    parser = argparse.ArgumentParser(prog="taxachitra", description="Check taxonomic profiler reports.")
+    parser = argparse.ArgumentParser(
+        prog="taxachitra",
+        description="Check taxonomic profiler reports, and write them as interactive HTML charts.")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
     check = commands.add_parser(
@@ -84,13 +87,18 @@ def _check_chart_args(parser: argparse.ArgumentParser, args: argparse.Namespace)
         args.names = args.names.split(",")
         if len(args.names) != len(args.files):
             parser.error(f"--names gives {len(args.names)} names for {len(args.files)} files")
-    seen = set()
+    seen, columns = set(), {}
     for name in args.names:
         if not name:
             parser.error("a sample name is empty")
         if name in seen:
             parser.error(f"duplicate sample name: {name}")
         seen.add(name)
+        # The cross-sample TSV writes a tab, carriage return or line feed in a name as a space.
+        column = re.sub(r"[\t\r\n]", " ", name)
+        if column in columns:
+            parser.error(f"sample names {columns[column]!r} and {name!r} would give the same TSV column names")
+        columns[column] = name
 
 
 def _run_check(args: argparse.Namespace) -> int:
@@ -125,7 +133,8 @@ def _run_chart(args: argparse.Namespace) -> int:
         if rep is not None and _too_large(rep):
             entry["problems"].append({
                 "line": None, "severity": "error", "code": "count_too_large", "delta": None,
-                "message": f"a count or the total exceeds {MAX_EXACT}, the largest the chart holds exactly"})
+                "message": f"a count, a taxid or the total exceeds {MAX_EXACT}, "
+                           "the largest the chart holds exactly"})
             entry["errors"] += 1
             entry["status"] = "invalid"
         _print_diagnostics(entry, args.quiet)
@@ -145,8 +154,9 @@ def _run_chart(args: argparse.Namespace) -> int:
 
 
 def _too_large(rep: Report) -> bool:
+    # The page keys rows by taxid across samples, so a taxid must be exact as well.
     return rep.total > MAX_EXACT or any(
-        n.clade_count > MAX_EXACT or n.direct_count > MAX_EXACT for n in rep.nodes)
+        n.clade_count > MAX_EXACT or n.direct_count > MAX_EXACT or n.taxid > MAX_EXACT for n in rep.nodes)
 
 
 def _same_file(a: str, b: str) -> bool:
