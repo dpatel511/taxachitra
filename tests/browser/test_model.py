@@ -64,10 +64,10 @@ window.T = {
         if (c[i - 1].y + c[i - 1].h > c[i].y + eps) bad.push("overlap at x=" + x + " y=" + c[i].y);
     });
     boxes.forEach(function (b) {
-      if (b.kind !== "node" || b.x + b.w >= b.w * columns - eps) return;
+      if (b.kind !== "taxon" || b.x + b.w >= b.w * columns - eps) return;
       var inner = boxes.filter(function (o) {
         if (Math.abs(o.x - (b.x + b.w)) > eps) return false;
-        if (o.kind === "node") { var p = view.byLine[o.line].parent; return !!p && p.line === b.line; }
+        if (o.kind === "taxon") { var p = view.byLine[o.line].parent; return !!p && p.line === b.line; }
         return o.line === b.line;
       }).sort(function (a, c) { return a.y - c.y; });
       var y = b.y;
@@ -126,20 +126,20 @@ def test_sizes_and_box_heights_on_the_synthetic_file(basic):
         1: 200, 2: 800, 3: 790, 4: 600, 5: 400, 6: 400, 7: 300, 8: 100, 9: 150, 10: 190}
     # [line, kind, x, y, h, value, over, more]; height 1000 px for 1000 fragments.
     assert rounded(boxes(basic)) == rounded([
-        [2, "node", 0, 0, 800, 800, 0, False],
-        [1, "node", 0, 800, 200, 200, 0, False],
-        [3, "node", 100, 0, 790, 790, 0, False],
+        [2, "taxon", 0, 0, 800, 800, 0, False],
+        [1, "taxon", 0, 800, 200, 200, 0, False],
+        [3, "taxon", 100, 0, 790, 790, 0, False],
         [2, "direct", 100, 790, 10, 10, 0, False],
         [1, "direct", 100, 800, 200, 200, 0, False],
-        [4, "node", 200, 0, 600, 600, 0, False],
-        [10, "node", 200, 600, 190, 190, 0, False],
-        [5, "node", 300, 0, 400, 400, 0, False],
-        [9, "node", 300, 400, 150, 150, 0, False],
+        [4, "taxon", 200, 0, 600, 600, 0, False],
+        [10, "taxon", 200, 600, 190, 190, 0, False],
+        [5, "taxon", 300, 0, 400, 400, 0, False],
+        [9, "taxon", 300, 400, 150, 150, 0, False],
         [4, "direct", 300, 550, 50, 50, 0, False],
         [10, "direct", 300, 600, 190, 190, 0, False],
-        [6, "node", 400, 0, 400, 400, 0, False],
+        [6, "taxon", 400, 0, 400, 400, 0, False],
         [9, "direct", 400, 400, 150, 150, 0, False],
-        [7, "node", 500, 0, 300, 300, 0, True],
+        [7, "taxon", 500, 0, 300, 300, 0, True],
         [6, "direct", 500, 300, 100, 100, 0, False],
     ])
     assert problems(basic) == []
@@ -159,11 +159,11 @@ def test_children_ordered_by_clade_then_taxid(basic):
 
 def test_focus_shows_the_node_and_its_descendants(basic):
     assert rounded(boxes(basic, focus=4, columns=3, width=300, height=600)) == rounded([
-        [4, "node", 0, 0, 600, 600, 0, False],
-        [5, "node", 100, 0, 400, 400, 0, False],
-        [9, "node", 100, 400, 150, 150, 0, False],
+        [4, "taxon", 0, 0, 600, 600, 0, False],
+        [5, "taxon", 100, 0, 400, 400, 0, False],
+        [9, "taxon", 100, 400, 150, 150, 0, False],
         [4, "direct", 100, 550, 50, 50, 0, False],
-        [6, "node", 200, 0, 400, 400, 0, True],
+        [6, "taxon", 200, 0, 400, 400, 0, True],
         [9, "direct", 200, 400, 150, 150, 0, False],
     ])
     assert problems(basic, focus=4, columns=3, width=300, height=600) == []
@@ -187,9 +187,9 @@ def test_main_ranks_on_the_synthetic_file(basic):
     assert problems(basic, main_only=True) == []
     # E. coli moves up to column 4; its direct 200 and the hidden K-12's 100 follow in column 5.
     assert [b for b in boxes(basic, main_only=True) if b[0] == 7] == [
-        [7, "node", 400, 0, 300, 300, 0, False],
+        [7, "taxon", 400, 0, 300, 300, 0, False],
         [7, "direct", 500, 0, 200, 200, 0, False],
-        [7, "hiddenDirect", 500, 200, 100, 100, 0, False],
+        [7, "hidden-direct", 500, 200, 100, 100, 0, False],
     ]
 
 
@@ -211,8 +211,8 @@ def test_bracken_positive_delta_gives_an_unaccounted_box(open_chart):
     n = nodes(page)
     assert (n[1]["delta"], n[1]["unaccounted"], n[1]["over"], n[1]["warnings"]) == (3, 3, 0, 1)
     assert rounded(boxes(page, height=100)) == rounded([
-        [1, "node", 0, 0, 100, 100, 0, False],
-        [2, "node", 100, 0, 97, 97, 0, False],
+        [1, "taxon", 0, 0, 100, 100, 0, False],
+        [2, "taxon", 100, 0, 97, 97, 0, False],
         [1, "unaccounted", 100, 97, 3, 3, 0, False],
         [2, "direct", 200, 0, 97, 97, 0, False],
     ])
@@ -225,8 +225,8 @@ def test_children_exceeding_the_parent_set_its_size(open_chart):
     n = nodes(page)
     assert (n[1]["delta"], n[1]["over"], n[1]["unaccounted"], n[1]["size"]) == (-2, 2, 0, 12)
     assert rounded(boxes(page, height=1200)) == rounded([
-        [1, "node", 0, 0, 1200, 10, 2, False],
-        [2, "node", 100, 0, 1200, 12, 0, False],
+        [1, "taxon", 0, 0, 1200, 10, 2, False],
+        [2, "taxon", 100, 0, 1200, 12, 0, False],
         [2, "direct", 200, 0, 1200, 12, 0, False],
     ])
     assert problems(page, height=1200) == []
@@ -240,10 +240,10 @@ def test_hidden_unaccounted_cannot_make_boxes_overlap(open_chart):
     assert (r["delta"], r["over"], r["hiddenUnaccounted"], r["hiddenOver"], r["size"]) == (-4, 4, 3, 0, 14)
     assert r["children"] == [2, 4] and r["hiddenWarnings"] == 1
     assert rounded(boxes(page, main_only=True, columns=2, width=200, height=1400)) == rounded([
-        [1, "node", 0, 0, 1400, 10, 4, False],
-        [2, "node", 100, 0, 900, 9, 0, False],
-        [4, "node", 100, 900, 200, 2, 0, False],
-        [1, "hiddenUnaccounted", 100, 1100, 300, 3, 0, False],
+        [1, "taxon", 0, 0, 1400, 10, 4, False],
+        [2, "taxon", 100, 0, 900, 9, 0, False],
+        [4, "taxon", 100, 900, 200, 2, 0, False],
+        [1, "hidden-unaccounted", 100, 1100, 300, 3, 0, False],
     ])
     for main_only in (False, True):
         assert problems(page, main_only=main_only, height=1400) == []
@@ -256,7 +256,7 @@ def test_hidden_over_adds_to_the_box_over(open_chart):
     r = nodes(page, main_only=True)[1]
     assert (r["unaccounted"], r["over"], r["hiddenOver"], r["size"]) == (7, 0, 2, 12)
     top = [b for b in boxes(page, main_only=True, height=1200) if b[2] == 0]
-    assert top == [[1, "node", 0, 0, 1200, 10, 2, False]]
+    assert top == [[1, "taxon", 0, 0, 1200, 10, 2, False]]
     assert problems(page, main_only=True, height=1200) == []
 
 
@@ -285,8 +285,44 @@ def test_tiny_siblings_merge_into_one_small_box(open_chart):
                            " {columns: 2, width: 200, height: 1000, minPx: 2}).boxes"
                            ".filter(function (b) { return b.kind === 'small'; }).map(function (b) { return b.count; })")
     assert counts == [1000]
-    assert [b[0] for b in bs if b[1] == "node"] == [1, 2]
+    assert [b[0] for b in bs if b[1] == "taxon"] == [1, 2]
     assert problems(page, columns=2, width=200, height=1000) == []
+    merged = page.evaluate("() => Model.layout(T.view(false), null,"
+                           " {columns: 2, width: 200, height: 1000, minPx: 2}).boxes"
+                           ".filter(function (b) { return b.kind === 'small'; })"
+                           ".map(function (b) { return [b.lines, b.over, b.unaccounted]; })")
+    assert merged == [[list(range(3, 1003)), 0, 0]]
+
+
+# Under a large sibling, X (children exceed it by 2), Z (unaccounted 2), Q (its hidden child
+# Q1 is exceeded by 2) and Rr (its hidden child R1 has unaccounted 2) are all merged.
+MERGED_MISMATCH = ("100.00\t1000\t0\tR\t1\troot\n"
+                   "99.00\t990\t990\tS\t2\t  big\n"
+                   "1.00\t10\t0\tS\t30\t  X\n"
+                   "1.20\t12\t12\tS\t40\t    Y\n"
+                   "0.50\t5\t0\tS\t50\t  Z\n"
+                   "0.30\t3\t3\tS\t60\t    W\n"
+                   "0.40\t4\t0\tS\t70\t  Q\n"
+                   "0.40\t4\t0\tS1\t80\t    Q1\n"
+                   "0.60\t6\t6\tS2\t90\t      Q2\n"
+                   "0.30\t3\t0\tS\t100\t  Rr\n"
+                   "0.30\t3\t1\tS1\t110\t    R1\n")
+
+
+def test_merged_rows_keep_their_mismatches(open_chart):
+    page = open_chart({"mm": MERGED_MISMATCH}, fmt="bracken")
+    setup(page)
+    n = nodes(page)
+    assert (n[3]["over"], n[5]["unaccounted"], n[1]["over"], n[1]["size"]) == (2, 2, 12, 1016)
+    assert n[3]["warnings"] == 1 and n[5]["warnings"] == 1
+    for main_only, over, unaccounted in ((False, 2, 2), (True, 4, 4)):
+        small = page.evaluate(
+            "m => Model.layout(T.view(m), null, {columns: 2, width: 200, height: 100, minPx: 2}).boxes"
+            ".filter(function (b) { return b.kind === 'small'; })"
+            ".map(function (b) { return [b.line, b.value, b.count, b.lines, b.over, b.unaccounted]; })",
+            main_only)
+        assert small == [[1, 22, 4, [3, 5, 7, 10], over, unaccounted]]
+        assert problems(page, main_only=main_only, columns=2, width=200, height=100) == []
 
 
 def test_zero_total_gives_finite_numbers(open_chart):

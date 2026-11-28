@@ -84,16 +84,19 @@ var Model = (function () {
     return viewNode.size;
   }
 
-  var REMAINDERS = ["direct", "hiddenDirect", "unaccounted", "hiddenUnaccounted"];
+  // View-node field drawn as a remainder area, and the kind of its box, in drawing order.
+  var REMAINDERS = [["direct", "direct"], ["hiddenDirect", "hidden-direct"],
+                    ["unaccounted", "unaccounted"], ["hiddenUnaccounted", "hidden-unaccounted"]];
 
   function nodeBox(v, x, y, w, h, last) {
-    return { line: v.line, kind: "node", value: v.clade, x: x, y: y, w: w, h: h,
+    return { line: v.line, kind: "taxon", value: v.clade, x: x, y: y, w: w, h: h,
              over: v.over + v.hiddenOver, more: last && v.children.length > 0 };
   }
 
   // Column 0 holds the focused node, or the top-level rows stacked; each later column
   // holds the children of the column before, then a "small" box for children thinner
-  // than minPx, then the remainder areas in REMAINDERS order (each only when above 0).
+  // than minPx (with the summed mismatches and the lines of its members), then the
+  // remainder areas in REMAINDERS order (each only when above 0).
   function layout(view, focusLine, opts) {
     var columns = opts.columns, minPx = opts.minPx === undefined ? 2 : opts.minPx;
     var colW = opts.width / columns;
@@ -118,13 +121,16 @@ var Model = (function () {
       var item = stack.pop(), v = item.v, d = item.depth + 1;
       if (d >= columns) continue;
       var x = d * colW, scale = v.size > 0 ? item.h / v.size : 0, y = item.y;
-      var small = { count: 0, value: 0, size: 0 };
+      var small = { count: 0, value: 0, size: 0, over: 0, unaccounted: 0, lines: [] };
       for (var i = 0; i < v.children.length; i++) {
         var c = v.children[i], h = c.size * scale;
         if (h < minPx) {
           small.count++;
           small.value += c.clade;
           small.size += c.size;
+          small.over += c.over + c.hiddenOver;
+          small.unaccounted += c.unaccounted + c.hiddenUnaccounted;
+          small.lines.push(c.line);
           continue;
         }
         boxes.push(nodeBox(c, x, y, colW, h, d === columns - 1));
@@ -134,13 +140,14 @@ var Model = (function () {
       if (small.count) {
         var sh = small.size * scale;
         boxes.push({ line: v.line, kind: "small", value: small.value, count: small.count,
-                     x: x, y: y, w: colW, h: sh, over: 0, more: false });
+                     lines: small.lines, unaccounted: small.unaccounted,
+                     x: x, y: y, w: colW, h: sh, over: small.over, more: false });
         y += sh;
       }
       for (var k = 0; k < REMAINDERS.length; k++) {
-        var value = v[REMAINDERS[k]];
+        var value = v[REMAINDERS[k][0]];
         if (value > 0) {
-          boxes.push({ line: v.line, kind: REMAINDERS[k], value: value,
+          boxes.push({ line: v.line, kind: REMAINDERS[k][1], value: value,
                        x: x, y: y, w: colW, h: value * scale, over: 0, more: false });
           y += value * scale;
         }
