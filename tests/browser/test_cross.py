@@ -307,7 +307,8 @@ def test_tabs_work_by_keyboard_and_the_table_scrolls_by_keyboard(open_chart):
     wrap.focus()
     page.keyboard.press("ArrowRight")
     page.keyboard.press("ArrowRight")
-    page.wait_for_function("document.getElementById('cross-wrap').scrollLeft > 0", timeout=T)
+    # A function, not an expression: Playwright re-polls an expression with eval, which the page's CSP refuses.
+    page.wait_for_function("() => document.getElementById('cross-wrap').scrollLeft > 0", timeout=T)
 
 
 HOSTILE_NAME = '</script><img src=x onerror="window.pwned=1"> & <b>x</b>'

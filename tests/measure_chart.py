@@ -177,7 +177,9 @@ def measure_page(name: str, out: Path, totals: list[tuple[int, int]], runs: int)
             page.on("pageerror", lambda e: errors.append(str(e)))
             t = time.perf_counter()
             page.goto(out.as_uri(), timeout=600_000)
-            page.wait_for_function("document.querySelector('#icicle g[data-kind=\"taxon\"]') !== null",
+            # A function, not an expression: an expression re-polled by Playwright needs eval,
+            # which the page's CSP refuses.
+            page.wait_for_function("() => document.querySelector('#icicle g[data-kind=\"taxon\"]') !== null",
                                    timeout=600_000)
             first.append(time.perf_counter() - t)
             shown = (int(page.locator("#total").get_attribute("data-value")),

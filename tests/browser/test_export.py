@@ -369,7 +369,8 @@ def test_a_failed_png_export_is_stated_and_downloads_nothing(open_chart):
     page.on("download", lambda d: downloads.append(d))
     page.evaluate("() => { HTMLCanvasElement.prototype.toBlob = function (cb) { cb(null); }; }")
     page.click("#export-png", timeout=T)
-    page.wait_for_function("document.getElementById('export-status').textContent.indexOf('failed') !== -1",
+    # A function, not an expression: Playwright re-polls an expression with eval, which the page's CSP refuses.
+    page.wait_for_function("() => document.getElementById('export-status').textContent.indexOf('failed') !== -1",
                            timeout=T)
     assert "PNG export failed" in page.locator("#export-status").inner_text()
     page.wait_for_timeout(300)
