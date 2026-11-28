@@ -1,11 +1,26 @@
-// Page state and event wiring. All rendering goes through App.set(patch) -> View.render.
+// Page state and event wiring. All rendering goes through App.set(patch) -> View.render
+// and Tables.renderSample; scrolling the table only redraws its rows in view.
 var App = (function () {
   "use strict";
   var data = JSON.parse(document.getElementById("data").textContent);
   var trees = [], taxidLines = [], views = {};
 
   function defaults() {
-    return { focusLine: null, selectedLine: null, mainOnly: false, columns: 6, search: "" };
+    return { focusLine: null, selectedLine: null, mainOnly: false, columns: 6, search: "",
+             sortKey: "line", sortDesc: false };
+  }
+
+  // A report line number, or null. Strings (from data-line attributes) become numbers;
+  // null, "" and anything that is not a whole number become null.
+  function lineValue(v) {
+    if (v === null || v === undefined || v === "") return null;
+    var n = Number(v);
+    return Number.isInteger(n) ? n : null;
+  }
+
+  function render() {
+    View.render(state);
+    Tables.renderSample(state);
   }
   var state = defaults();
   state.sampleIndex = 0;
@@ -55,18 +70,29 @@ var App = (function () {
     next.columns = c >= 1 ? Math.min(c, 20) : state.columns;
     next.mainOnly = !!next.mainOnly;
     next.search = String(next.search);
+    next.sortKey = Object.prototype.hasOwnProperty.call(Tables.keys, next.sortKey) ? next.sortKey : state.sortKey;
+    next.sortDesc = !!next.sortDesc;
+    next.focusLine = lineValue(next.focusLine);
+    next.selectedLine = lineValue(next.selectedLine);
     // A focus that the current view does not show (hidden, or missing) is no focus.
     if (next.focusLine !== null && !view(next.sampleIndex, next.mainOnly).byLine[next.focusLine]) next.focusLine = null;
     if (next.selectedLine !== null && !tree(next.sampleIndex).byLine[next.selectedLine]) next.selectedLine = null;
     state = next;
-    View.render(state);
+    render();
   }
 
   function reset() {
     var d = defaults();
     d.sampleIndex = state.sampleIndex;
     state = d;
-    View.render(state);
+    render();
+  }
+
+  // A table row zooms the chart to its row and selects it. A row the view does not show
+  // (at a hidden level) is selected only: set() drops a focus the view cannot show.
+  function chooseRow(tr) {
+    var line = lineOf(tr);
+    set({ focusLine: line, selectedLine: line });
   }
 
   function lineOf(el) {
@@ -122,7 +148,32 @@ var App = (function () {
         done("Copy refused: select the taxid");
       }
     });
-    window.addEventListener("resize", function () { View.render(state); });
+    document.getElementById("search").addEventListener("input", function (e) {
+      set({ search: e.target.value });
+    });
+    var table = document.getElementById("rows");
+    table.tHead.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-sort]");
+      if (b) set(Tables.nextSort(state, b.getAttribute("data-sort")));
+    });
+    table.tBodies[0].addEventListener("click", function (e) {
+      var tr = e.target.closest("tr[data-line]");
+      if (tr) chooseRow(tr);
+    });
+    table.tBodies[0].addEventListener("keydown", function (e) {
+      var tr = e.target.closest ? e.target.closest("tr[data-line]") : null;
+      if (!tr) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        chooseRow(tr);
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        var to = Tables.step(tr, e.key === "ArrowDown" ? 1 : -1);
+        if (to) to.focus();
+      }
+    });
+    document.getElementById("rows-wrap").addEventListener("scroll", Tables.drawWindow);
+    window.addEventListener("resize", render);
   }
 
   wire();

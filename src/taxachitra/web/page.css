@@ -37,7 +37,30 @@ code { font-size: 0.8rem; word-break: break-all; }
 /* Selection and focus thicken a warning outline but keep its colour and dash. */
 #icicle .warn.selected rect { stroke: var(--warn); stroke-dasharray: 6 3; stroke-width: 4; }
 #icicle .warn.box:focus rect { stroke: var(--warn); stroke-dasharray: 6 3; stroke-width: 5; }
+/* Search marks: a bar inside the box's left edge; the outline (warning, selection, focus) is untouched. */
+#icicle .match-mark { fill: var(--fg); pointer-events: none; }
+#search { width: 12rem; }
+#search-status { flex: 1 1 24rem; }
 #details { margin-top: 0.8rem; }
+#sample-table { margin-top: 1rem; }
+#rows-wrap { max-height: 28rem; overflow: auto; border: 1px solid var(--line); }
+#rows { width: 100%; min-width: 44rem; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
+#rows .c-line { width: 4.5rem; } #rows .c-rank { width: 4rem; } #rows .c-taxid { width: 6.5rem; }
+#rows .c-count { width: 11rem; } #rows .c-pct { width: 6.5rem; }
+#rows th { position: sticky; top: 0; background: var(--bg); text-align: left; border-bottom: 1px solid var(--line);
+  padding: 0.2rem 0.4rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rows th button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#rows th button::after { content: attr(data-mark); }
+/* Fixed row height: the table draws only the rows in view and spaces out the rest. */
+#rows tbody tr { height: 24px; }
+#rows td { padding: 0 0.4rem; line-height: 23px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rows tbody tr[data-line] { cursor: pointer; }
+#rows tbody tr[data-line]:hover { background: color-mix(in srgb, var(--focus) 10%, transparent); }
+#rows tbody tr.selected { background: color-mix(in srgb, var(--focus) 30%, transparent); font-weight: 600; }
+#rows tbody tr:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+#rows tr.spacer td { padding: 0; line-height: 0; }
+#rows [data-field="clade"], #rows [data-field="direct"], #rows [data-field="pct"] { text-align: right; }
 #details h2 { font-size: 1.1rem; margin: 0.3rem 0; }
 #details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0; }
 #details dt { color: var(--muted); }

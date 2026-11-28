@@ -69,7 +69,8 @@ HOSTILE = ("100.00\t10\t0\tR\t1\troot\n"
 DEEP = "".join(f"100.00\t10\t{10 if i == 40 else 0}\t{'R' if i == 1 else 'S' + str(i)}\t{i}\t"
                f"{'  ' * (i - 1)}level {i}\n" for i in range(1, 41))
 
-DEFAULT = {"focusLine": None, "selectedLine": None, "mainOnly": False, "columns": 6, "search": ""}
+DEFAULT = {"focusLine": None, "selectedLine": None, "mainOnly": False, "columns": 6, "search": "",
+           "sortKey": "line", "sortDesc": False}
 
 
 def box(page, line, kind="taxon"):
@@ -413,7 +414,12 @@ def test_forty_level_tree(open_chart):
 def test_reset_restores_the_state(open_chart):
     page = open_chart({"a.kreport": BASIC, "b.kreport": SECOND})
     page.evaluate("App.set({sampleIndex: 1})")
-    page.evaluate("App.set({focusLine: 3, selectedLine: 5, columns: 3, search: 'coli', mainOnly: true})")
+    page.evaluate("App.set({focusLine: 3, selectedLine: 5, columns: 3, mainOnly: true,"
+                  " sortKey: 'name', sortDesc: true})")
+    page.fill("#search", "coli")
     page.click("#reset")
     assert state(page) == {**DEFAULT, "sampleIndex": 1}
     assert page.locator("#columns").input_value() == "6"
+    assert page.locator("#search").input_value() == ""
+    assert page.evaluate("() => Array.from(document.querySelectorAll('#rows tbody tr[data-line]'))"
+                         ".map(tr => Number(tr.dataset.line))") == [1, 2, 3, 4, 5]

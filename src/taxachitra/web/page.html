@@ -18,6 +18,8 @@
 <p class="small" id="pct-note">Percentages are computed from the counts: clade count over the report total (the sum of its top-level rows), not copied from the percentage column of the report. Counts are shown as reported; a report holds no evidence that a hit is correct.</p>
 </header>
 <section class="row" id="controls">
+<label>Search <input type="search" id="search" placeholder="name or taxid" autocomplete="off"></label>
+<span class="small" id="search-status" aria-live="polite"></span>
 <label>Columns <input type="number" id="columns" min="1" max="20" step="1"></label>
 <button type="button" id="reset">Reset</button>
 </section>
@@ -25,6 +27,24 @@
 <p class="small" id="icicle-note"></p>
 <svg id="icicle" role="group" aria-label="Icicle chart"></svg>
 <section id="details" aria-live="polite"></section>
+<section id="sample-table">
+<p class="small" id="rows-note"></p>
+<div id="rows-wrap">
+<table id="rows">
+<colgroup><col class="c-line"><col class="c-name"><col class="c-rank"><col class="c-taxid"><col class="c-count"><col class="c-count"><col class="c-pct"></colgroup>
+<thead><tr>
+<th><button type="button" data-sort="line">Line</button></th>
+<th><button type="button" data-sort="name">Name</button></th>
+<th><button type="button" data-sort="rank">Rank</button></th>
+<th><button type="button" data-sort="taxid">Taxid</button></th>
+<th><button type="button" data-sort="clade" id="head-clade"></button></th>
+<th><button type="button" data-sort="direct" id="head-direct"></button></th>
+<th>% of total</th>
+</tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</section>
 <script type="application/json" id="data">{{data}}</script>
 <script>
 {{script}}</script>

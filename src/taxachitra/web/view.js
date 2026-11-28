@@ -180,18 +180,21 @@ var View = (function () {
     return text.length <= max ? text : text.slice(0, max - 1) + "…";
   }
 
-  function drawBox(b, v, tree, total, selected, zeroUnder) {
+  function drawBox(b, v, tree, total, selected, zeroUnder, query) {
     var kind = b.kind, warn = isWarn(b, v);
+    var match = query !== "" && kind === "taxon" && Tables.matches(v, query);
     var cls = "box " + kind + (REMAINDER[kind] ? " remainder" : "") + (warn ? " warn" : "") +
-      (kind === "taxon" && b.line === selected ? " selected" : "");
+      (kind === "taxon" && b.line === selected ? " selected" : "") + (match ? " match" : "");
     var g = svgEl("g", { "data-line": String(b.line), "data-kind": kind, "data-value": String(b.value),
                          tabindex: "0", "class": cls });
     if (kind === "taxon" && b.over > 0) g.setAttribute("data-over", String(b.over));
     if (b.more) g.setAttribute("data-more", "true");
+    if (match) g.setAttribute("data-match", "true");
     g.style.setProperty("--hue", kind === "small" ? SMALL : hue(tree, b.line));
     var t = texts(b, v, total);
     var zeros = kind === "taxon" ? zeroUnder[b.line] || 0 : 0;
     if (zeros) t[1] += "\n" + zeros + (zeros === 1 ? " row below it has" : " rows below it have") + " a count of 0 and no box";
+    if (match) t[1] += "\nmatches the search";
     var title = svgEl("title", {});
     title.textContent = t[1];
     g.appendChild(title);
@@ -212,6 +215,9 @@ var View = (function () {
       g.appendChild(svgEl("path", { "class": "more-mark",
                                     d: "M" + cx + " " + (cy - 4) + "l5 4l-5 4z" }));
     }
+    // A path, not a rect, so that the box's rect rules (and its outline) do not apply to it.
+    if (match) g.appendChild(svgEl("path", { "class": "match-mark",
+                                             d: "M" + (b.x + 1) + " " + b.y + "h3v" + b.h + "h-3z" }));
     boxOf.set(g, b);
     return g;
   }
@@ -263,11 +269,12 @@ var View = (function () {
     if (focus) notDrawn = zeroUnder[focus.line];
     else view.roots.forEach(function (r) { notDrawn += zeroUnder[r.line] + (r.size === 0 ? 1 : 0); });
     drawn = [];
+    var query = state.search.trim();
     var frag = document.createDocumentFragment();
     boxes.forEach(function (b) {
       if (!(b.h > 0)) return;
       drawn.push(b);
-      frag.appendChild(drawBox(b, view.byLine[b.line], tree, s.total, state.selectedLine, zeroUnder));
+      frag.appendChild(drawBox(b, view.byLine[b.line], tree, s.total, state.selectedLine, zeroUnder, query));
     });
     svg.appendChild(frag);
     var uneven = s.warnings.some(function (w) { return w.code === "clade_mismatch"; });
@@ -372,5 +379,5 @@ var View = (function () {
     renderDetails(state, tree, view);
   }
 
-  return { render: render, neighbour: neighbour, units: UNITS };
+  return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct };
 })();
