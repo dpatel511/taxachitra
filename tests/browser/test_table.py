@@ -264,6 +264,76 @@ def test_string_line_numbers_are_numbers(open_chart):
     assert (state(page)["focusLine"], state(page)["selectedLine"]) == (None, None)
 
 
+def test_marked_boxes_and_table_rows_use_one_rule(open_chart):
+    # Every marked box has a table row, and the counts beside the search agree with both.
+    page = open_chart({"basic.kreport": BASIC})
+    page.evaluate("App.set({focusLine: 6})")
+    for query in ("ESCHERICHIA", "coli", "562", " Coli  ", "a"):
+        page.fill("#search", query)
+        marked = page.evaluate("() => Array.from(document.querySelectorAll('#icicle g[data-match]'))"
+                               ".map(g => Number(g.dataset.line))")
+        rows = table_lines(page)
+        assert set(marked) <= set(rows), query
+        assert status(page) == [len(rows), len(marked)], query
+    assert page.evaluate("Tables.test('562', 562, 'escherichia coli')") is True
+    assert page.evaluate("Tables.test('56', 562, 'escherichia coli')") is False
+
+
+def many_rows(n):
+    rows = [f"100.00\t{n - 1}\t0\tR\t1\troot\n"]
+    rows += [f"0.00\t1\t1\tS\t{i + 1}\t  taxon {i}\n" for i in range(1, n)]
+    return "".join(rows)
+
+
+def tab_rows(page):
+    """Lines of the drawn rows that Tab can reach."""
+    return page.evaluate("() => Array.from(document.querySelectorAll('#rows tbody tr[tabindex=\"0\"]'))"
+                         ".map(tr => Number(tr.dataset.line))")
+
+
+def in_table_body(page):
+    return page.evaluate("document.querySelector('#rows tbody').contains(document.activeElement)")
+
+
+def test_one_tab_leaves_the_table(open_chart):
+    page = open_chart({"big.kreport": many_rows(2000)})
+    page.locator('#rows tr[data-line="1"]').focus()
+    page.keyboard.press("Tab")
+    assert not in_table_body(page)
+    page.locator('#rows tr[data-line="5"]').focus()
+    page.keyboard.press("Shift+Tab")
+    assert not in_table_body(page)
+
+
+def test_exactly_one_row_is_reachable_with_tab(open_chart):
+    page = open_chart({"a.kreport": many_rows(2000), "b.kreport": BASIC})
+    assert tab_rows(page) == [1]
+    # Arrow keys cross the drawn window; the row moved to is the one Tab reaches.
+    page.locator('#rows tr[data-line="1"]').focus()
+    for _ in range(80):
+        page.keyboard.press("ArrowDown")
+    assert page.evaluate("Number(document.activeElement.dataset.line)") == 81
+    assert tab_rows(page) == [81]
+    for _ in range(3):
+        page.keyboard.press("ArrowUp")
+    assert tab_rows(page) == [78]
+    # Scrolled away from that row: one drawn row is still reachable.
+    page.evaluate("() => { var w = document.getElementById('rows-wrap'); w.scrollTop = w.scrollHeight; }")
+    page.locator('#rows tr[data-line="2000"]').wait_for()
+    assert len(tab_rows(page)) == 1
+    page.evaluate("App.set({sortKey: 'name', sortDesc: true})")
+    assert len(tab_rows(page)) == 1
+    page.fill("#search", "taxon 19")
+    assert len(tab_rows(page)) == 1
+    page.fill("#search", "")
+    page.evaluate("App.set({selectedLine: 1500})")
+    assert len(tab_rows(page)) == 1
+    page.evaluate("App.set({sampleIndex: 1})")
+    assert len(tab_rows(page)) == 1
+    page.fill("#search", "zzz")
+    assert tab_rows(page) == []  # no rows, nothing to reach
+
+
 def test_100000_rows_render_a_bounded_window(open_chart):
     n = 100000
     rows = ["100.00\t99999\t0\tR\t1\troot\n"]

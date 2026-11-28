@@ -10,7 +10,8 @@ var Tables = (function () {
   var wrap = document.getElementById("rows-wrap");
   var body = document.querySelector("#rows tbody");
   var lowerCache = new WeakMap(), sortCache = new WeakMap();
-  var shown = { key: null, rows: [], total: 0, selected: null };
+  // current: the line of the row last focused in the table, or null.
+  var shown = { key: null, rows: [], total: 0, selected: null, current: null };
 
   function byId(id) { return document.getElementById(id); }
 
@@ -22,11 +23,15 @@ var Tables = (function () {
     return e;
   }
 
-  // True when the name contains the query, ignoring case and surrounding spaces, or when the
-  // taxid is exactly the query. An empty query matches every row; callers treat it as no search.
+  // The search rule, used for both the table rows and the chart marks: q (trimmed, lower case)
+  // is exactly the taxid, or a substring of the lower-case name. An empty q matches every row;
+  // callers treat it as no search.
+  function test(q, taxid, lowerName) {
+    return String(taxid) === q || lowerName.indexOf(q) !== -1;
+  }
+
   function matches(node, query) {
-    var q = String(query).trim().toLowerCase();
-    return String(node.taxid) === q || node.name.toLowerCase().indexOf(q) !== -1;
+    return test(String(query).trim().toLowerCase(), node.taxid, node.name.toLowerCase());
   }
 
   function lowerNames(tree) {
@@ -66,7 +71,7 @@ var Tables = (function () {
     var low = lowerNames(tree), out = [];
     for (var i = 0; i < rows.length; i++) {
       var n = rows[i];
-      if (String(n.taxid) === q || low[n.line].indexOf(q) !== -1) out.push(n);
+      if (test(q, n.taxid, low[n.line])) out.push(n);
     }
     return out;
   }
@@ -116,7 +121,7 @@ var Tables = (function () {
   function rowEl(n, total, selected) {
     var tr = document.createElement("tr");
     tr.setAttribute("data-line", String(n.line));
-    tr.setAttribute("tabindex", "0");
+    tr.setAttribute("tabindex", "-1");
     tr.setAttribute("aria-selected", n.line === selected ? "true" : "false");
     if (n.line === selected) tr.className = "selected";
     tr.appendChild(td(String(n.line), "line"));
@@ -140,6 +145,29 @@ var Tables = (function () {
     return tr;
   }
 
+  // Roving tabindex: exactly one drawn row is reachable with Tab (the row last focused, else
+  // the selected row, else the first drawn row); arrow keys move between rows. Bounded by the
+  // drawn rows.
+  function setTabRow() {
+    var trs = body.querySelectorAll("tr[data-line]"), pick = null, i, l;
+    for (i = 0; i < trs.length && pick === null; i++) {
+      l = Number(trs[i].getAttribute("data-line"));
+      if (l === shown.current) pick = trs[i];
+    }
+    for (i = 0; i < trs.length && pick === null; i++) {
+      l = Number(trs[i].getAttribute("data-line"));
+      if (l === shown.selected) pick = trs[i];
+    }
+    if (pick === null && trs.length) pick = trs[0];
+    for (i = 0; i < trs.length; i++) trs[i].setAttribute("tabindex", trs[i] === pick ? "0" : "-1");
+  }
+
+  // Called when a table row receives DOM focus.
+  function focused(tr) {
+    shown.current = Number(tr.getAttribute("data-line"));
+    setTabRow();
+  }
+
   // Draws the rows in view. Called after each render and on scroll; keeps DOM focus on the
   // row that had it, when that row is still drawn.
   function drawWindow() {
@@ -154,6 +182,7 @@ var Tables = (function () {
     frag.appendChild(spacer((rows.length - to) * ROW_H));
     while (body.firstChild) body.removeChild(body.firstChild);
     body.appendChild(frag);
+    setTabRow();
     if (keep !== null) {
       var tr = body.querySelector('tr[data-line="' + keep + '"]');
       if (tr) tr.focus({ preventScroll: true });
@@ -192,6 +221,7 @@ var Tables = (function () {
     var head = body.parentNode.tHead.offsetHeight, top = head + j * ROW_H;
     if (top < wrap.scrollTop + head) wrap.scrollTop = top - head;
     else if (top + ROW_H > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = top + ROW_H - wrap.clientHeight;
+    shown.current = rows[j].line;
     drawWindow();
     return body.querySelector('tr[data-line="' + rows[j].line + '"]');
   }
@@ -202,6 +232,6 @@ var Tables = (function () {
     return { sortKey: key, sortDesc: !!FIRST_DESC[key] };
   }
 
-  return { renderSample: renderSample, matches: matches, drawWindow: drawWindow, step: step,
-           nextSort: nextSort, keys: KEYS };
+  return { renderSample: renderSample, matches: matches, test: test, drawWindow: drawWindow, step: step,
+           focused: focused, nextSort: nextSort, keys: KEYS };
 })();

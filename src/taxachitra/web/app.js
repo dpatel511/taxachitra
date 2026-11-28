@@ -172,6 +172,10 @@ var App = (function () {
         if (to) to.focus();
       }
     });
+    table.tBodies[0].addEventListener("focusin", function (e) {
+      var tr = e.target.closest ? e.target.closest("tr[data-line]") : null;
+      if (tr) Tables.focused(tr);
+    });
     document.getElementById("rows-wrap").addEventListener("scroll", Tables.drawWindow);
     window.addEventListener("resize", render);
   }
