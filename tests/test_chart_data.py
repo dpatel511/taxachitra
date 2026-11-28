@@ -93,6 +93,14 @@ def test_no_external_reference():
     assert html.index("Content-Security-Policy") < min(html.index("<style"), html.index("<script"))
 
 
+def test_web_sources_have_no_url_or_markup_terminator():
+    web = Path(chart.__file__).parent / "web"
+    for path in [*web.glob("*.js"), web / "page.css"]:
+        text = path.read_text(encoding="utf-8").lower()
+        for bad in ("http://", "https://", "</script", "</style", "<!--"):
+            assert bad not in text, (path.name, bad)
+
+
 def test_output_is_identical_twice():
     a = render_html(build_data([("a", read_report(BASIC))], "kraken2"))
     b = render_html(build_data([("a", read_report(BASIC))], "kraken2"))
