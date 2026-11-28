@@ -1,0 +1,342 @@
+"""The visible page: header, icicle, details and zoom (web/view.js and web/app.js).
+
+Expected numbers are written by hand from the inputs.
+"""
+
+import hashlib
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("playwright.sync_api")
+
+from taxachitra import __version__  # noqa: E402
+
+BASIC_PATH = Path(__file__).parents[1] / "data" / "synthetic_basic.kreport"
+BASIC = BASIC_PATH.read_text(encoding="utf-8")
+# Same lineage for taxid 562 as in BASIC; total 200.
+SECOND = ("25.00\t50\t50\tU\t0\tunclassified\n"
+          "75.00\t150\t0\tR\t1\troot\n"
+          "75.00\t150\t0\tD\t2\t  Bacteria\n"
+          "75.00\t150\t0\tP\t1224\t    Pseudomonadota\n"
+          "75.00\t150\t150\tS\t562\t      Escherichia coli\n")
+NO_UNCLASSIFIED = "100.00\t10\t0\tR\t1\troot\n100.00\t10\t10\tS\t562\t  Escherichia coli\n"
+# Bracken: root is short by 3 (unaccounted), and A's child exceeds A by 2.
+MISMATCH = ("100.00\t100\t0\tR\t1\troot\n"
+            "50.00\t50\t0\tG\t10\t  A\n"
+            "52.00\t52\t52\tS\t11\t    B\n"
+            "47.00\t47\t47\tG\t20\t  C\n")
+# Bracken: a tiny sibling whose child exceeds it by 2 is merged into a small box.
+SMALL_OVER = ("100.00\t10000\t0\tR\t1\troot\n"
+              "99.90\t9990\t9990\tS\t10\t  big\n"
+              "0.10\t10\t0\tG\t20\t  tiny\n"
+              "0.12\t12\t12\tS\t30\t    tinier\n")
+# Bracken: the hidden row H (R1) is short by 3.
+HIDDEN_UNACCOUNTED = ("100.00\t10\t0\tR\t1\troot\n"
+                      "90.00\t9\t9\tS\t10\t  A\n"
+                      "50.00\t5\t0\tR1\t20\t  H\n"
+                      "20.00\t2\t2\tS\t30\t    B\n")
+ZERO = "0.00\t0\t0\tU\t0\tunclassified\n0.00\t0\t0\tR\t1\troot\n"
+HOSTILE_NAMES = ['</script><img src=x onerror="window.pwned=1">', '<b>bold</b> & "q" Ü菌']
+HOSTILE = ("100.00\t10\t0\tR\t1\troot\n"
+           f"60.00\t6\t6\tS\t10\t  {HOSTILE_NAMES[0]}\n"
+           f"40.00\t4\t4\tS\t20\t  {HOSTILE_NAMES[1]}\n")
+DEEP = "".join(f"100.00\t10\t{10 if i == 40 else 0}\t{'R' if i == 1 else 'S' + str(i)}\t{i}\t"
+               f"{'  ' * (i - 1)}level {i}\n" for i in range(1, 41))
+
+DEFAULT = {"focusLine": None, "selectedLine": None, "mainOnly": False, "columns": 6, "search": ""}
+
+
+def box(page, line, kind="taxon"):
+    return page.locator(f'#icicle g[data-line="{line}"][data-kind="{kind}"]')
+
+
+def state(page):
+    return page.evaluate("App.state()")
+
+
+def column0_lines(page):
+    return page.evaluate("""() => Array.from(document.querySelectorAll('#icicle g[data-kind="taxon"]'))
+        .filter(g => Number(g.querySelector('rect').getAttribute('x')) === 0)
+        .map(g => Number(g.dataset.line))""")
+
+
+def active(page):
+    return page.evaluate("() => { var e = document.activeElement;"
+                         " return e && e.dataset ? [Number(e.dataset.line), e.dataset.kind] : null; }")
+
+
+def field(page, name):
+    return page.locator(f'#details [data-field="{name}"]')
+
+
+def test_header_shows_the_report_numbers(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    assert page.locator("#total").get_attribute("data-value") == "1000"
+    assert page.locator("#unclassified").get_attribute("data-value") == "200"
+    assert "fragments" in page.locator("header").inner_text()
+    assert "20.00%" in page.locator("#unclassified").inner_text()
+    assert page.locator("#check summary").inner_text() == "10 of 10 lines used, 0 warnings"
+
+
+def test_no_unclassified_row(open_chart):
+    page = open_chart({"r.kreport": NO_UNCLASSIFIED})
+    assert page.locator("#unclassified").inner_text() == "no unclassified row in this report"
+    assert page.locator("#unclassified").get_attribute("data-value") is None
+
+
+def test_bracken_unit_text(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    assert "count (Bracken estimate)" in page.locator("header").inner_text()
+    assert "fragments" not in page.locator("body").inner_text()
+
+
+def test_header_shows_the_file_hash_and_tool_version(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    text = page.locator("header").inner_text()
+    assert hashlib.sha256(BASIC_PATH.read_bytes()).hexdigest() in text
+    assert __version__ in text
+
+
+def test_page_states_how_percentages_are_computed(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    text = page.locator("body").inner_text()
+    assert "Percentages are computed from the counts" in text
+    assert "report total" in text
+
+
+def test_check_line_expands_to_every_warning(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    items = page.locator("#check li")
+    assert page.locator("#check summary").inner_text() == "4 of 4 lines used, 2 warnings"
+    assert not items.first.is_visible()
+    page.locator("#check summary").click()
+    assert items.count() == 2
+    texts = items.all_inner_texts()
+    assert texts[0].startswith("line 1: ") and "delta +3" in texts[0]
+    assert texts[1].startswith("line 2: ") and "delta -2" in texts[1]
+    assert all(items.nth(i).is_visible() for i in range(2))
+
+
+def test_check_line_counts_blank_lines(open_chart):
+    page = open_chart({"basic.kreport": BASIC + "\n"})
+    assert page.locator("#check summary").inner_text() == "10 of 11 lines used (1 blank), 0 warnings"
+
+
+def test_sample_switch_changes_totals_and_keeps_the_focused_taxid(open_chart):
+    page = open_chart({"a.kreport": BASIC, "b.kreport": SECOND})
+    assert page.locator("#sample-select option").all_inner_texts() == ["a.kreport", "b.kreport"]
+    page.evaluate("App.set({focusLine: 7, selectedLine: 7})")  # taxid 562
+    page.select_option("#sample-select", "1")
+    assert page.locator("#total").get_attribute("data-value") == "200"
+    assert page.locator("#unclassified").get_attribute("data-value") == "50"
+    assert state(page)["sampleIndex"] == 1
+    assert state(page)["focusLine"] == 5 and state(page)["selectedLine"] == 5
+    assert column0_lines(page) == [5]
+    page.select_option("#sample-select", "0")
+    assert state(page)["focusLine"] == 7
+    page.evaluate("App.set({focusLine: 9, selectedLine: 9})")  # taxid 1239, absent from b
+    page.evaluate("App.set({sampleIndex: 1})")
+    assert state(page)["focusLine"] is None and state(page)["selectedLine"] is None
+    assert page.locator("#sample-select").input_value() == "1"
+    assert sorted(column0_lines(page)) == [1, 2]
+
+
+def test_click_zooms_and_the_breadcrumb_returns(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    assert column0_lines(page) == [2, 1]  # root (800) above unclassified (200)
+    box(page, 4).click()  # Bacteria
+    assert state(page)["focusLine"] == 4 and state(page)["selectedLine"] == 4
+    assert column0_lines(page) == [4]
+    crumbs = page.locator("#breadcrumb button")
+    assert crumbs.all_inner_texts() == ["All", "root", "cellular organisms", "Bacteria"]
+    crumbs.nth(1).click()
+    assert column0_lines(page) == [2]
+    crumbs.nth(0).click()
+    assert state(page)["focusLine"] is None
+    assert column0_lines(page) == [2, 1]
+
+
+def test_enter_zooms(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    box(page, 4).focus()
+    page.keyboard.press("Enter")
+    assert state(page)["focusLine"] == 4
+    assert column0_lines(page) == [4]
+    assert active(page) == [4, "taxon"]
+
+
+def test_arrow_keys_move_between_boxes(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    box(page, 2).focus()
+    page.keyboard.press("ArrowDown")
+    assert active(page) == [1, "taxon"]
+    page.keyboard.press("ArrowUp")
+    assert active(page) == [2, "taxon"]
+    page.keyboard.press("ArrowRight")
+    assert active(page) == [3, "taxon"]
+    page.keyboard.press("ArrowRight")
+    assert active(page) == [4, "taxon"]
+    page.keyboard.press("ArrowDown")
+    assert active(page) == [10, "taxon"]  # Eukaryota, below Bacteria
+    page.keyboard.press("ArrowLeft")
+    assert active(page) == [3, "taxon"]
+    assert state(page)["focusLine"] is None  # moving does not zoom
+
+
+def test_details_show_the_selected_row(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    assert "Select a box" in page.locator("#details").inner_text()
+    page.evaluate("App.set({selectedLine: 7})")
+    assert field(page, "lineage").inner_text() == (
+        "root > cellular organisms > Bacteria > Pseudomonadota > Escherichia > Escherichia coli")
+    assert field(page, "rank").inner_text() == "S"
+    assert field(page, "taxid").inner_text() == "562"
+    assert field(page, "line").inner_text() == "7"
+    assert field(page, "clade").get_attribute("data-value") == "300"
+    assert field(page, "direct").get_attribute("data-value") == "200"
+    assert "fragments" in field(page, "clade").inner_text()
+    assert field(page, "pct-total").inner_text() == "30.00%"
+    assert field(page, "pct-parent").inner_text() == "75.00% of Escherichia (line 6)"
+    assert field(page, "warnings").inner_text() == "none"
+
+
+def test_details_list_the_row_warnings(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    page.evaluate("App.set({selectedLine: 2})")
+    text = field(page, "warnings").inner_text()
+    assert "delta -2" in text
+    assert "children exceed this clade by 2" in page.locator("#details").inner_text()
+    assert field(page, "pct-parent").inner_text() == "50.00% of root (line 1)"
+    page.evaluate("App.set({selectedLine: 1})")
+    assert field(page, "pct-parent").inner_text() == "- (top-level row)"
+    assert "unaccounted: 3" in page.locator("#details").inner_text()
+
+
+def test_copy_button_holds_the_taxid(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    page.evaluate("App.set({selectedLine: 7})")
+    copy = page.locator("#details button.copy")
+    assert copy.get_attribute("data-taxid") == "562"
+    copy.click()  # the clipboard may be refused for a file page; that is not a page error
+
+
+def test_columns_limit_depth_and_mark_more(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    page.evaluate("App.set({columns: 2})")
+    assert page.locator("#columns").input_value() == "2"
+    xs = page.evaluate("""() => Array.from(document.querySelectorAll('#icicle g rect'))
+        .map(r => Number(r.getAttribute('x')))""")
+    assert len(set(xs)) == 2
+    assert box(page, 3).get_attribute("data-more") == "true"  # cellular organisms has children
+    assert box(page, 2).get_attribute("data-more") is None
+    assert "more" in box(page, 3).locator("title").text_content()
+    page.fill("#columns", "3")
+    page.dispatch_event("#columns", "change")
+    assert state(page)["columns"] == 3
+    assert box(page, 4).get_attribute("data-more") == "true"
+
+
+def test_mismatch_boxes_carry_the_warning_class(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    unacc = box(page, 1, "unaccounted")
+    assert "warn" in unacc.get_attribute("class")
+    assert unacc.get_attribute("data-value") == "3"
+    assert "unaccounted: 3" in unacc.locator("title").text_content()
+    over = box(page, 2)
+    assert over.get_attribute("data-over") == "2"
+    assert "children exceed this clade by 2" in over.locator("title").text_content()
+    for g in page.locator("#icicle g[data-over]").all():
+        assert "warn" in g.get_attribute("class")
+    # In the last column the unaccounted area is not drawn; the box itself carries it.
+    page.evaluate("App.set({columns: 1})")
+    root = box(page, 1)
+    assert "warn" in root.get_attribute("class")
+    assert "unaccounted: 3" in root.locator("title").text_content()
+
+
+def test_small_box_with_a_mismatch_carries_the_warning_class(open_chart):
+    page = open_chart({"b.kreport": SMALL_OVER}, fmt="bracken")
+    small = box(page, 1, "small")
+    assert "warn" in small.get_attribute("class")
+    title = small.locator("title").text_content()
+    assert "1 smaller taxon: 10" in title
+    assert "children exceed their clade by 2" in title
+
+
+def test_hidden_levels_are_labelled(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    page.evaluate("App.set({mainOnly: true})")
+    hidden = box(page, 7, "hidden-direct")
+    assert hidden.get_attribute("data-value") == "100"
+    assert "at hidden levels: 100" in hidden.locator("title").text_content()
+    assert box(page, 3).count() == 0 and box(page, 8).count() == 0
+
+
+def test_hidden_unaccounted_is_labelled_as_a_warning(open_chart):
+    page = open_chart({"b.kreport": HIDDEN_UNACCOUNTED}, fmt="bracken")
+    page.evaluate("App.set({mainOnly: true})")
+    hidden = box(page, 1, "hidden-unaccounted")
+    assert "warn" in hidden.get_attribute("class")
+    assert "unaccounted at hidden levels: 3" in hidden.locator("title").text_content()
+
+
+def test_colour_follows_the_taxid_and_boxes_have_titles(open_chart):
+    page = open_chart({"a.kreport": BASIC, "b.kreport": SECOND})
+    fill = "g => getComputedStyle(g.querySelector('rect')).fill"
+    first = box(page, 7).evaluate(fill)
+    page.evaluate("App.set({sampleIndex: 1})")
+    assert box(page, 5).evaluate(fill) == first
+    page.evaluate("App.set({sampleIndex: 0})")
+    assert box(page, 7).evaluate(fill) != box(page, 9).evaluate(fill)  # another phylum
+    titles = page.evaluate("""() => Array.from(document.querySelectorAll('#icicle g'))
+        .map(g => g.querySelector('title') ? g.querySelector('title').textContent : '')""")
+    assert titles and all(t.strip() for t in titles)
+
+
+def test_all_zero_report(open_chart):
+    page = open_chart({"z.kreport": ZERO})
+    assert page.locator("#total").get_attribute("data-value") == "0"
+    assert "- of total" in page.locator("#unclassified").inner_text()
+    page.evaluate("App.set({selectedLine: 2})")
+    assert field(page, "pct-total").inner_text() == "-"
+    body = page.locator("body").inner_text()
+    assert "NaN" not in body and "Infinity" not in body
+    assert "Every count in this report is 0" in body
+
+
+def test_hostile_names_appear_as_text(open_chart):
+    page = open_chart({"h.kreport": HOSTILE})
+    assert page.evaluate("document.querySelectorAll('img, b').length") == 0
+    assert page.evaluate("window.pwned") is None
+    assert HOSTILE_NAMES[0] in box(page, 2).locator("title").text_content()
+    assert HOSTILE_NAMES[1] in box(page, 3).locator("title").text_content()
+    page.evaluate("App.set({selectedLine: 2})")
+    assert field(page, "lineage").inner_text() == "root > " + HOSTILE_NAMES[0]
+    assert page.evaluate("document.querySelectorAll('img, b').length") == 0
+
+
+def test_forty_level_tree(open_chart):
+    page = open_chart({"deep.kreport": DEEP})
+    widths = "() => Array.from(document.querySelectorAll('#icicle rect')).map(r => Number(r.getAttribute('width')))"
+    for _ in range(40):
+        if column0_lines(page) == [40]:
+            break
+        assert all(w > 0 for w in page.evaluate(widths))
+        last = page.locator('#icicle g[data-kind="taxon"][data-more="true"]')
+        if last.count() == 0:
+            box(page, 40).click()
+        else:
+            last.first.click()
+    assert column0_lines(page) == [40]
+    assert all(w > 0 for w in page.evaluate(widths))
+    assert field(page, "lineage").inner_text().count(" > ") == 39
+
+
+def test_reset_restores_the_state(open_chart):
+    page = open_chart({"a.kreport": BASIC, "b.kreport": SECOND})
+    page.evaluate("App.set({sampleIndex: 1})")
+    page.evaluate("App.set({focusLine: 3, selectedLine: 5, columns: 3, search: 'coli', mainOnly: true})")
+    page.click("#reset")
+    assert state(page) == {**DEFAULT, "sampleIndex": 1}
+    assert page.locator("#columns").input_value() == "6"

@@ -1,2 +1,42 @@
-:root { color-scheme: light dark; }
-body { margin: 0; padding: 1rem; font-family: system-ui, sans-serif; }
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --fg: #1a1a1a; --muted: #555555; --line: #cccccc;
+  --warn: #D55E00; --focus: #0072B2;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161616; --fg: #ececec; --muted: #b0b0b0; --line: #444444; --warn: #FF8A3D; --focus: #56B4E9; }
+}
+body { margin: 0; padding: 1rem; font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+header p, header details { margin: 0.3rem 0; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: center; }
+.small { font-size: 0.85rem; color: var(--muted); }
+code { font-size: 0.8rem; word-break: break-all; }
+#check summary { cursor: pointer; }
+#check ul { margin: 0.3rem 0; padding-left: 1.5rem; max-height: 12rem; overflow: auto; }
+#controls { margin: 0.6rem 0; }
+#columns { width: 4rem; }
+#breadcrumb { margin: 0.4rem 0; min-height: 1.6rem; }
+#breadcrumb button { font: inherit; background: none; border: none; padding: 0.1rem 0.2rem;
+  color: var(--focus); text-decoration: underline; cursor: pointer; }
+#icicle { display: block; width: 100%; height: 65vh; min-height: 320px; border: 1px solid var(--line); }
+#icicle .box rect { fill: var(--hue); fill-opacity: 0.35; stroke: var(--hue); stroke-width: 1; }
+#icicle .box text { fill: var(--fg); font-size: 12px; pointer-events: none; }
+#icicle .box { cursor: pointer; outline: none; }
+#icicle .direct rect { fill-opacity: 0.12; stroke-dasharray: 4 2; }
+#icicle .hidden-direct rect { fill-opacity: 0.12; stroke-dasharray: 1 2; }
+#icicle .small rect { fill-opacity: 0.25; stroke-dasharray: 2 2; }
+#icicle .warn rect { stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 6 3; }
+#icicle .unaccounted rect, #icicle .hidden-unaccounted rect { fill: url(#hatch); fill-opacity: 1; }
+#icicle .warn text { font-weight: 600; }
+#icicle .remainder.warn text { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+#icicle .hatch-bg { fill: var(--bg); }
+#icicle .hatch-line { fill: var(--warn); fill-opacity: 0.45; }
+#icicle .more-mark { fill: var(--fg); pointer-events: none; }
+#icicle .selected rect { stroke: var(--fg); stroke-width: 2.5; stroke-dasharray: none; }
+#icicle .box:focus rect { stroke: var(--focus); stroke-width: 4; stroke-dasharray: none; }
+#details { margin-top: 0.8rem; }
+#details h2 { font-size: 1.1rem; margin: 0.3rem 0; }
+#details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0; }
+#details dt { color: var(--muted); }
+#details dd { margin: 0; overflow-wrap: anywhere; }
+#details ul { margin: 0; padding-left: 1.2rem; }

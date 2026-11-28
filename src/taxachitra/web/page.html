@@ -9,7 +9,22 @@
 {{style}}</style>
 </head>
 <body>
-<main id="app"></main>
+<header>
+<p class="row"><label>Sample <select id="sample-select"></select></label>
+<span>Total: <span id="total"></span> <span id="unit"></span></span>
+<span>Unclassified: <span id="unclassified"></span></span></p>
+<details id="check"><summary></summary><ul></ul></details>
+<p class="small">File SHA-256 <code id="sha256"></code>; taxachitra <span id="version"></span></p>
+<p class="small" id="pct-note">Percentages are computed from the counts: clade count over the report total (the sum of its top-level rows), not copied from the percentage column of the report. Counts are shown as reported; a report holds no evidence that a hit is correct.</p>
+</header>
+<section class="row" id="controls">
+<label>Columns <input type="number" id="columns" min="1" max="20" step="1"></label>
+<button type="button" id="reset">Reset</button>
+</section>
+<nav id="breadcrumb" aria-label="Zoom path"></nav>
+<p class="small" id="icicle-note"></p>
+<svg id="icicle" role="group" aria-label="Icicle chart"></svg>
+<section id="details" aria-live="polite"></section>
 <script type="application/json" id="data">{{data}}</script>
 <script>
 {{script}}</script>

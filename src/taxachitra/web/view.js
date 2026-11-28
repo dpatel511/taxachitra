@@ -1,0 +1,340 @@
+// Header, icicle and details of the chart page. Report text (names, warning messages)
+// reaches the page only through textContent and text nodes, never as markup.
+// Every number shown is a report count or a percentage computed from report counts.
+var View = (function () {
+  "use strict";
+
+  var UNITS = { kraken2: "fragments", bracken: "count (Bracken estimate)" };
+  // Okabe-Ito colours (Okabe and Ito 2008, "Color Universal Design"), without black and
+  // without vermillion, which is kept for the warning style.
+  var PALETTE = ["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#CC79A7"];
+  var UNCLASSIFIED = "#999999", NEUTRAL = "#B8B8B8", SMALL = "#8C8C8C";
+  var REMAINDER = { "direct": 1, "hidden-direct": 1, "unaccounted": 1, "hidden-unaccounted": 1 };
+  var LINE = 14, FONT_W = 6.8;  // label line height and estimated glyph width, in px
+
+  var svg = document.getElementById("icicle");
+  var NS = svg.namespaceURI;  // the inline <svg> already carries the SVG namespace
+  var colourCache = new WeakMap();
+  var boxOf = new WeakMap();  // drawn <g> -> layout box
+  var drawn = [];             // layout boxes in drawing order
+
+  function byId(id) { return document.getElementById(id); }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function html(tag, text, attrs) {
+    var e = document.createElement(tag);
+    if (text !== undefined && text !== null) e.textContent = text;
+    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    return e;
+  }
+
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS(NS, tag);
+    Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    return e;
+  }
+
+  function num(n) { return n.toLocaleString("en-US"); }
+
+  function pct(count, total) {
+    var p = Model.percent(count, total);
+    if (p === null) return "-";
+    if (p > 0 && p < 0.01) return "<0.01%";
+    return p.toFixed(2) + "%";
+  }
+
+  function unit() { return UNITS[App.data.format]; }
+
+  // Colour key of every row in one pass in file order: the taxid of the phylum-level
+  // (rank P) row on its lineage, else of its highest ancestor that is not a root-level
+  // (R, R1, ...) or unclassified row. The hue depends only on that taxid.
+  function colourKeys(tree) {
+    var keys = colourCache.get(tree);
+    if (keys) return keys;
+    var phylum = {}, top = {};
+    keys = {};
+    tree.order.forEach(function (n) {
+      var p = n.parent;
+      phylum[n.line] = n.rank === "P" ? n.taxid : (p ? phylum[p.line] : null);
+      var rootish = n.rank === "U" || n.rank.charAt(0) === "R";
+      top[n.line] = p && top[p.line] !== null ? top[p.line] : (rootish ? null : n.taxid);
+      keys[n.line] = phylum[n.line] !== null ? phylum[n.line] : top[n.line];
+    });
+    colourCache.set(tree, keys);
+    return keys;
+  }
+
+  function hue(tree, line) {
+    var key = colourKeys(tree)[line];
+    if (key === null || key === undefined) return tree.byLine[line].rank === "U" ? UNCLASSIFIED : NEUTRAL;
+    return PALETTE[(Math.imul(key, 0x9E3779B1) >>> 0) % PALETTE.length];
+  }
+
+  // ---- header -------------------------------------------------------------
+
+  function renderHeader(state) {
+    var data = App.data, s = data.samples[state.sampleIndex];
+    var select = byId("sample-select");
+    if (select.options.length !== data.samples.length) {
+      clear(select);
+      data.samples.forEach(function (x, i) { select.appendChild(html("option", x.name, { value: String(i) })); });
+    }
+    select.value = String(state.sampleIndex);
+    var total = byId("total");
+    total.textContent = num(s.total);
+    total.setAttribute("data-value", String(s.total));
+    byId("unit").textContent = unit();
+    var unc = byId("unclassified");
+    if (s.unclassified === null) {
+      unc.textContent = "no unclassified row in this report";
+      unc.removeAttribute("data-value");
+    } else {
+      unc.textContent = num(s.unclassified) + " " + unit() + ", " + pct(s.unclassified, s.total) + " of total";
+      unc.setAttribute("data-value", String(s.unclassified));
+    }
+    var check = byId("check"), n = s.warnings.length;
+    check.querySelector("summary").textContent = s.lines.used + " of " + s.lines.total + " lines used" +
+      (s.lines.blank ? " (" + s.lines.blank + " blank)" : "") + ", " + n + (n === 1 ? " warning" : " warnings");
+    var list = check.querySelector("ul");
+    clear(list);
+    s.warnings.forEach(function (w) { list.appendChild(html("li", "line " + w.line + ": " + w.message)); });
+    if (!n) list.appendChild(html("li", "No warnings."));
+    byId("sha256").textContent = s.sha256;
+    byId("version").textContent = data.tool_version;
+    byId("columns").value = String(state.columns);
+  }
+
+  function renderBreadcrumb(view, focus) {
+    var nav = byId("breadcrumb"), path = [];
+    for (var v = focus; v; v = v.parent) path.push(v);
+    clear(nav);
+    nav.appendChild(html("button", "All", { type: "button", "data-line": "" }));
+    for (var i = path.length - 1; i >= 0; i--) {
+      nav.appendChild(html("span", " > ", { "aria-hidden": "true" }));
+      nav.appendChild(html("button", path[i].name, { type: "button", "data-line": String(path[i].line) }));
+    }
+  }
+
+  // ---- icicle -------------------------------------------------------------
+
+  function mismatchLines(v) {
+    var out = [];
+    if (v.over) out.push("children exceed this clade by " + num(v.over));
+    if (v.hiddenOver) out.push("children exceed a hidden level by " + num(v.hiddenOver));
+    if (v.unaccounted) out.push("unaccounted: " + num(v.unaccounted));
+    if (v.hiddenUnaccounted) out.push("unaccounted at hidden levels: " + num(v.hiddenUnaccounted));
+    return out;
+  }
+
+  function isWarn(b, v) {
+    if (b.kind === "taxon") return b.over > 0 || v.unaccounted > 0 || v.hiddenUnaccounted > 0;
+    if (b.kind === "small") return b.over > 0 || b.unaccounted > 0;
+    return b.kind === "unaccounted" || b.kind === "hidden-unaccounted";
+  }
+
+  // [short label, full title] of a box.
+  function texts(b, v, total) {
+    var u = unit(), mark = isWarn(b, v) ? "! " : "";
+    if (b.kind === "taxon") {
+      var t = [v.name + " (rank " + v.rank + ", taxid " + v.taxid + ", line " + v.line + ")",
+               "clade: " + num(v.clade) + " " + u + ", " + pct(v.clade, total) + " of total",
+               "direct: " + num(v.direct) + " " + u];
+      if (v.hiddenDirect) t.push("at hidden levels: " + num(v.hiddenDirect) + " " + u);
+      t = t.concat(mismatchLines(v));
+      v.warnings.concat(v.hiddenWarnings).forEach(function (w) { t.push("warning, line " + w.line + ": " + w.message); });
+      if (b.more) t.push("more levels beyond the last column: zoom in, or add columns, to see them");
+      return [mark + v.name, t.join("\n"), num(v.clade) + " (" + pct(v.clade, total) + ")"];
+    }
+    if (b.kind === "small") {
+      var head = b.count + (b.count === 1 ? " smaller taxon: " : " smaller taxa: ") + num(b.value);
+      var s = [head + " " + u + " under " + v.name + ", merged because each is under 2 px high"];
+      var shown = b.lines.slice(0, 20).join(", ");
+      s.push("report lines: " + shown + (b.lines.length > 20 ? " and " + (b.lines.length - 20) + " more" : ""));
+      if (b.over || b.unaccounted) {
+        var m = [];
+        if (b.over) m.push("children exceed their clade by " + num(b.over));
+        if (b.unaccounted) m.push("unaccounted: " + num(b.unaccounted));
+        s.push("in these merged rows themselves (not rows further below): " + m.join("; "));
+      }
+      return [mark + head, s.join("\n"), null];
+    }
+    var label = {
+      "direct": "direct: ", "hidden-direct": "at hidden levels: ",
+      "unaccounted": "unaccounted: ", "hidden-unaccounted": "unaccounted at hidden levels: "
+    }[b.kind] + num(b.value);
+    var why = {
+      "direct": "assigned to " + v.name + " itself, not to a row below it",
+      "hidden-direct": "direct counts of rows at hidden levels under " + v.name,
+      "unaccounted": "the clade count of " + v.name + " is above its direct count plus its children; the report does not add up here",
+      "hidden-unaccounted": "rows at hidden levels under " + v.name + " have clade counts above their direct count plus children; the report does not add up here"
+    }[b.kind];
+    return [mark + label, label + " " + u + "\n" + why, null];
+  }
+
+  function fit(text, w) {
+    var max = Math.floor((w - 8) / FONT_W);
+    if (max < 2) return "";
+    return text.length <= max ? text : text.slice(0, max - 1) + "…";
+  }
+
+  function drawBox(b, v, tree, total, selected) {
+    var kind = b.kind, warn = isWarn(b, v);
+    var cls = "box " + kind + (REMAINDER[kind] ? " remainder" : "") + (warn ? " warn" : "") +
+      (kind === "taxon" && b.line === selected ? " selected" : "");
+    var g = svgEl("g", { "data-line": String(b.line), "data-kind": kind, "data-value": String(b.value),
+                         tabindex: "0", "class": cls });
+    if (kind === "taxon" && b.over > 0) g.setAttribute("data-over", String(b.over));
+    if (b.more) g.setAttribute("data-more", "true");
+    g.style.setProperty("--hue", kind === "small" ? SMALL : hue(tree, b.line));
+    var t = texts(b, v, total);
+    var title = svgEl("title", {});
+    title.textContent = t[1];
+    g.appendChild(title);
+    g.appendChild(svgEl("rect", { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) }));
+    if (b.h >= LINE + 2 && b.w >= 24) {
+      var clip = svgEl("svg", { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) });
+      var lines = [t[0]];
+      if (t[2] && b.h >= 2 * LINE + 4) lines.push(t[2]);
+      lines.forEach(function (text, i) {
+        var e = svgEl("text", { x: "4", y: String(12 + i * LINE) });
+        e.textContent = fit(text, b.w - (b.more ? 10 : 0));
+        clip.appendChild(e);
+      });
+      g.appendChild(clip);
+    }
+    if (b.more && b.h >= 10) {
+      var cx = b.x + b.w - 8, cy = b.y + b.h / 2;
+      g.appendChild(svgEl("path", { "class": "more-mark",
+                                    d: "M" + cx + " " + (cy - 4) + "l5 4l-5 4z" }));
+    }
+    boxOf.set(g, b);
+    return g;
+  }
+
+  function renderIcicle(state, tree, view, focus) {
+    var s = App.data.samples[state.sampleIndex];
+    var before = document.activeElement, keep = null;
+    if (before && boxOf.has(before)) keep = [before.getAttribute("data-line"), before.getAttribute("data-kind")];
+    var r = svg.getBoundingClientRect();
+    var W = Math.max(1, Math.floor(r.width)), H = Math.max(1, Math.floor(r.height));
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    clear(svg);
+    var defs = svgEl("defs", {});
+    var pat = svgEl("pattern", { id: "hatch", patternUnits: "userSpaceOnUse", width: "6", height: "6",
+                                 patternTransform: "rotate(45)" });
+    pat.appendChild(svgEl("rect", { "class": "hatch-bg", width: "6", height: "6" }));
+    pat.appendChild(svgEl("rect", { "class": "hatch-line", width: "1.5", height: "6" }));
+    defs.appendChild(pat);
+    svg.appendChild(defs);
+    var boxes = Model.layout(view, focus ? focus.line : null, { columns: state.columns, width: W, height: H }).boxes;
+    drawn = [];
+    var frag = document.createDocumentFragment();
+    boxes.forEach(function (b) {
+      if (!(b.h > 0)) return;  // zero counts have no height; they are not enlarged
+      drawn.push(b);
+      frag.appendChild(drawBox(b, view.byLine[b.line], tree, s.total, state.selectedLine));
+    });
+    svg.appendChild(frag);
+    var uneven = s.warnings.some(function (w) { return w.code === "clade_mismatch"; });
+    byId("icicle-note").textContent = s.total > 0
+      ? "Box height: clade count. Unit: " + unit() + "." +
+        (uneven ? " Where the report does not add up, a box is drawn tall enough to hold its children; its labels keep the report's numbers." : "") +
+        " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
+      : "Every count in this report is 0; the boxes have no height.";
+    if (keep) {
+      var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
+              svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');
+      if (g) g.focus({ preventScroll: true });
+    }
+  }
+
+  // The box an arrow key moves to from box element g, or null.
+  function neighbour(g, key) {
+    var b = boxOf.get(g);
+    if (!b) return null;
+    var eps = 1e-6, best = null, bestD = Infinity;
+    var target = key === "ArrowLeft" ? b.x - b.w : key === "ArrowRight" ? b.x + b.w : b.x;
+    var cy = b.y + b.h / 2;
+    drawn.forEach(function (o) {
+      if (o === b || Math.abs(o.x - target) > eps) return;
+      var d;
+      if (key === "ArrowUp") d = o.y < b.y ? b.y - o.y : Infinity;
+      else if (key === "ArrowDown") d = o.y > b.y ? o.y - b.y : Infinity;
+      else if (key === "ArrowRight") d = o.y >= b.y - eps && o.y < b.y + b.h ? o.y - b.y : Infinity;
+      else d = o.y <= cy + eps && cy <= o.y + o.h + eps ? 0 : Math.abs(o.y + o.h / 2 - cy) + 1e9;
+      if (d < bestD) { bestD = d; best = o; }
+    });
+    if (!best) return null;
+    for (var el = svg.firstChild; el; el = el.nextSibling) if (boxOf.get(el) === best) return el;
+    return null;
+  }
+
+  // ---- details ------------------------------------------------------------
+
+  function renderDetails(state, tree, view) {
+    var box = byId("details"), s = App.data.samples[state.sampleIndex], u = unit();
+    clear(box);
+    var n = state.selectedLine === null ? null : tree.byLine[state.selectedLine];
+    if (!n) {
+      box.appendChild(html("p", "Select a box to see its details."));
+      return;
+    }
+    var names = [];
+    for (var a = n; a; a = a.parent) names.push(a.name);
+    box.appendChild(html("h2", n.name));
+    var dl = html("dl");
+    function row(label, field, text, value) {
+      dl.appendChild(html("dt", label));
+      var dd = html("dd", text, { "data-field": field });
+      if (value !== undefined) dd.setAttribute("data-value", String(value));
+      dl.appendChild(dd);
+      return dd;
+    }
+    row("Lineage", "lineage", names.reverse().join(" > "));
+    row("Rank code", "rank", n.rank);
+    var tax = row("Taxid", "taxid", String(n.taxid));
+    var dt = tax.previousSibling;
+    dt.appendChild(document.createTextNode(" "));
+    dt.appendChild(html("button", "Copy taxid", { type: "button", "class": "copy", "data-taxid": String(n.taxid) }));
+    row("Report line", "line", String(n.line));
+    row("Clade count", "clade", num(n.clade) + " " + u, n.clade);
+    row("Direct count", "direct", num(n.direct) + " " + u, n.direct);
+    row("Percentage of total", "pct-total", pct(n.clade, s.total));
+    row("Percentage of parent", "pct-parent", n.parent
+      ? pct(n.clade, n.parent.clade) + " of " + n.parent.name + " (line " + n.parent.line + ")"
+      : "- (top-level row)");
+    var v = view.byLine[n.line];
+    var notes = v ? mismatchLines(v) : mismatchLines({ over: Math.max(-n.delta, 0), unaccounted: Math.max(n.delta, 0) });
+    if (v && v.hiddenDirect) notes.unshift("at hidden levels: " + num(v.hiddenDirect) + " " + u);
+    if (!v) {
+      var up = n.parent;
+      while (up && !view.byLine[up.line]) up = up.parent;
+      notes.push("this row is at a hidden level; its counts are shown in " + (up ? up.name + " (line " + up.line + ")" : "its ancestor"));
+    }
+    if (notes.length) row("In the chart", "mismatch", notes.join("; "));
+    var warns = n.warnings.concat(v ? v.hiddenWarnings : []);
+    var wd = row("Warnings", "warnings", warns.length ? null : "none");
+    if (warns.length) {
+      var ul = html("ul");
+      warns.forEach(function (w) { ul.appendChild(html("li", "line " + w.line + ": " + w.message)); });
+      wd.appendChild(ul);
+    }
+    box.appendChild(dl);
+  }
+
+  // ---- entry points -------------------------------------------------------
+
+  function render(state) {
+    var tree = App.tree(state.sampleIndex), view = App.view(state.sampleIndex, state.mainOnly);
+    var focus = state.focusLine === null ? null : view.byLine[state.focusLine] || null;
+    renderHeader(state);
+    renderBreadcrumb(view, focus);
+    renderIcicle(state, tree, view, focus);
+    renderDetails(state, tree, view);
+  }
+
+  return { render: render, neighbour: neighbour, units: UNITS };
+})();

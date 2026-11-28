@@ -1,12 +1,136 @@
-"use strict";
-// Names and other report text are inserted only with textContent, never as markup.
-(function () {
-  var UNITS = { kraken2: "fragments", bracken: "count (Bracken estimate)" };
+// Page state and event wiring. All rendering goes through App.set(patch) -> View.render.
+var App = (function () {
+  "use strict";
   var data = JSON.parse(document.getElementById("data").textContent);
-  var app = document.getElementById("app");
-  data.samples.forEach(function (s) {
-    var p = document.createElement("p");
-    p.textContent = s.name + ": total " + s.total + " " + UNITS[data.format];
-    app.appendChild(p);
-  });
+  var trees = [], taxidLines = [], views = {};
+
+  function defaults() {
+    return { focusLine: null, selectedLine: null, mainOnly: false, columns: 6, search: "" };
+  }
+  var state = defaults();
+  state.sampleIndex = 0;
+
+  function tree(i) {
+    if (!trees[i]) {
+      trees[i] = Model.buildTree(data.samples[i]);
+      var m = {};
+      trees[i].order.forEach(function (n) { m[n.taxid] = n.line; });
+      taxidLines[i] = m;
+    }
+    return trees[i];
+  }
+
+  // One view per sample and rank setting, built when first needed.
+  function view(i, mainOnly) {
+    var key = i + (mainOnly ? "m" : "a");
+    if (!views[key]) views[key] = Model.viewTree(tree(i), mainOnly);
+    return views[key];
+  }
+
+  function copy(s) {
+    var out = {};
+    Object.keys(s).forEach(function (k) { out[k] = s[k]; });
+    return out;
+  }
+
+  // The line of the same taxid in sample `to`, or null.
+  function sameTaxid(line, from, to) {
+    if (line === null) return null;
+    var n = tree(from).byLine[line];
+    tree(to);
+    var l = n ? taxidLines[to][n.taxid] : undefined;
+    return l === undefined ? null : l;
+  }
+
+  function set(patch) {
+    var next = copy(state);
+    Object.keys(patch).forEach(function (k) { next[k] = patch[k]; });
+    var i = Math.round(Number(next.sampleIndex));
+    next.sampleIndex = i >= 0 && i < data.samples.length ? i : state.sampleIndex;
+    if (next.sampleIndex !== state.sampleIndex) {
+      if (!("focusLine" in patch)) next.focusLine = sameTaxid(state.focusLine, state.sampleIndex, next.sampleIndex);
+      if (!("selectedLine" in patch)) next.selectedLine = sameTaxid(state.selectedLine, state.sampleIndex, next.sampleIndex);
+    }
+    var c = Math.round(Number(next.columns));
+    next.columns = c >= 1 ? Math.min(c, 20) : state.columns;
+    next.mainOnly = !!next.mainOnly;
+    next.search = String(next.search);
+    // A focus that the current view does not show (hidden, or missing) is no focus.
+    if (next.focusLine !== null && !view(next.sampleIndex, next.mainOnly).byLine[next.focusLine]) next.focusLine = null;
+    if (next.selectedLine !== null && !tree(next.sampleIndex).byLine[next.selectedLine]) next.selectedLine = null;
+    state = next;
+    View.render(state);
+  }
+
+  function reset() {
+    var d = defaults();
+    d.sampleIndex = state.sampleIndex;
+    state = d;
+    View.render(state);
+  }
+
+  function lineOf(el) {
+    var v = el.getAttribute("data-line");
+    return v === "" || v === null ? null : Number(v);
+  }
+
+  // Taxon and merged boxes zoom to their row (a merged box to its parent); remainder
+  // areas select their row.
+  function activate(g) {
+    var line = lineOf(g), kind = g.getAttribute("data-kind");
+    if (kind === "taxon" || kind === "small") set({ focusLine: line, selectedLine: line });
+    else set({ selectedLine: line });
+  }
+
+  function wire() {
+    var svg = document.getElementById("icicle");
+    document.getElementById("sample-select").addEventListener("change", function (e) {
+      set({ sampleIndex: Number(e.target.value) });
+    });
+    document.getElementById("columns").addEventListener("change", function (e) {
+      set({ columns: e.target.value });
+    });
+    document.getElementById("reset").addEventListener("click", reset);
+    document.getElementById("breadcrumb").addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (b) set({ focusLine: lineOf(b) });
+    });
+    svg.addEventListener("click", function (e) {
+      var g = e.target.closest("g[data-kind]");
+      if (g) activate(g);
+    });
+    svg.addEventListener("keydown", function (e) {
+      var g = e.target.closest ? e.target.closest("g[data-kind]") : null;
+      if (!g) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        activate(g);
+      } else if (/^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
+        e.preventDefault();
+        var to = View.neighbour(g, e.key);
+        if (to) to.focus();
+      }
+    });
+    document.getElementById("details").addEventListener("click", function (e) {
+      var b = e.target.closest("button.copy");
+      if (!b) return;
+      var taxid = b.getAttribute("data-taxid"), done = function (text) { b.textContent = text; };
+      try {
+        navigator.clipboard.writeText(taxid).then(function () { done("Copied " + taxid); },
+          function () { done("Copy refused: select the taxid"); });
+      } catch (err) {
+        done("Copy refused: select the taxid");
+      }
+    });
+    window.addEventListener("resize", function () { View.render(state); });
+  }
+
+  wire();
+  var api = {
+    data: data, tree: tree, view: view, set: set, reset: reset,
+    state: function () { return copy(state); }
+  };
+  return api;
 })();
+// View.render reads App.data, App.tree and App.view, so the first render follows App.
+App.set({});
