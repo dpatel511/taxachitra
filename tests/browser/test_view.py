@@ -420,6 +420,8 @@ def test_reset_restores_the_state(open_chart):
     page.click("#reset")
     assert state(page) == {**DEFAULT, "sampleIndex": 1}
     assert page.locator("#columns").input_value() == "6"
+    assert page.locator("#main-ranks").is_checked(timeout=2000) is False
+    assert page.locator("#hidden-count").get_attribute("data-value", timeout=2000) == "0"
     assert page.locator("#search").input_value() == ""
     assert page.evaluate("() => Array.from(document.querySelectorAll('#rows tbody tr[data-line]'))"
                          ".map(tr => Number(tr.dataset.line))") == [1, 2, 3, 4, 5]

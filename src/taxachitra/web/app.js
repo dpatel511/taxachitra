@@ -74,8 +74,13 @@ var App = (function () {
     next.sortDesc = !!next.sortDesc;
     next.focusLine = lineValue(next.focusLine);
     next.selectedLine = lineValue(next.selectedLine);
-    // A focus that the current view does not show (hidden, or missing) is no focus.
-    if (next.focusLine !== null && !view(next.sampleIndex, next.mainOnly).byLine[next.focusLine]) next.focusLine = null;
+    // A focus on a row at a hidden level moves to its nearest shown ancestor; a line the
+    // report does not have is no focus. A loop up the parents, not recursion.
+    if (next.focusLine !== null) {
+      var shown = view(next.sampleIndex, next.mainOnly).byLine, n = tree(next.sampleIndex).byLine[next.focusLine];
+      while (n && !shown[n.line]) n = n.parent;
+      next.focusLine = n ? n.line : null;
+    }
     if (next.selectedLine !== null && !tree(next.sampleIndex).byLine[next.selectedLine]) next.selectedLine = null;
     state = next;
     render();
@@ -88,8 +93,8 @@ var App = (function () {
     render();
   }
 
-  // A table row zooms the chart to its row and selects it. A row the view does not show
-  // (at a hidden level) is selected only: set() drops a focus the view cannot show.
+  // A table row zooms the chart to its row and selects it. For a row at a hidden level,
+  // set() moves the zoom to its nearest shown ancestor; the row itself stays selected.
   function chooseRow(tr) {
     var line = lineOf(tr);
     set({ focusLine: line, selectedLine: line });
@@ -112,6 +117,9 @@ var App = (function () {
     var svg = document.getElementById("icicle");
     document.getElementById("sample-select").addEventListener("change", function (e) {
       set({ sampleIndex: Number(e.target.value) });
+    });
+    document.getElementById("main-ranks").addEventListener("change", function (e) {
+      set({ mainOnly: e.target.checked });
     });
     document.getElementById("columns").addEventListener("change", function (e) {
       set({ columns: e.target.value });

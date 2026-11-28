@@ -248,11 +248,11 @@ def test_rows_are_selected_with_the_keyboard(open_chart):
     assert state(page)["selectedLine"] == 4
 
 
-def test_a_hidden_row_is_selected_but_not_focused(open_chart):
+def test_a_hidden_row_is_selected_and_its_shown_ancestor_focused(open_chart):
     page = open_chart({"basic.kreport": BASIC})
     page.evaluate("App.set({mainOnly: true})")
-    page.click('#rows tr[data-line="8"]')  # K-12, rank S1
-    assert (state(page)["focusLine"], state(page)["selectedLine"]) == (None, 8)
+    page.click('#rows tr[data-line="8"]')  # K-12, rank S1, under Escherichia coli (line 7)
+    assert (state(page)["focusLine"], state(page)["selectedLine"]) == (7, 8)
 
 
 def test_string_line_numbers_are_numbers(open_chart):

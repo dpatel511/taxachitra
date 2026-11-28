@@ -105,6 +105,12 @@ var View = (function () {
     byId("sha256").textContent = s.sha256;
     byId("version").textContent = data.tool_version;
     byId("columns").value = String(state.columns);
+    // The switch and the number of rows it hides in this sample (0 while it is off).
+    byId("main-ranks").checked = state.mainOnly;
+    var hidden = App.view(state.sampleIndex, true).hidden, count = byId("hidden-count");
+    var rows = num(hidden) + (hidden === 1 ? " row" : " rows");
+    count.textContent = state.mainOnly ? rows + " hidden" : "all ranks shown; main ranks only would hide " + rows;
+    count.setAttribute("data-value", String(state.mainOnly ? hidden : 0));
   }
 
   function renderBreadcrumb(view, focus) {
@@ -157,7 +163,9 @@ var View = (function () {
         var m = [];
         if (b.over) m.push("children exceed their clade by " + num(b.over));
         if (b.unaccounted) m.push("unaccounted: " + num(b.unaccounted));
-        s.push("in these merged rows themselves (not rows further below): " + m.join("; "));
+        s.push("in these merged rows themselves" +
+          (b.atHidden ? ", and in rows at hidden levels folded into them (not other rows further below): "
+                      : " (not rows further below): ") + m.join("; "));
       }
       return [mark + head, s.join("\n"), null];
     }
@@ -224,7 +232,8 @@ var View = (function () {
   }
 
   // For every shown row, the number of rows of size 0 below it in the view (itself
-  // excluded). One pass per view, cached; children are reached with a stack, not recursion.
+  // excluded), and of rows of count 0 at hidden levels below it. One pass per view, cached;
+  // children are reached with a stack, not recursion.
   var zeroCache = new WeakMap();
   function zeroCounts(view) {
     var counts = zeroCache.get(view);
@@ -237,7 +246,7 @@ var View = (function () {
       for (var i = 0; i < v.children.length; i++) stack.push(v.children[i]);
     }
     for (var k = order.length - 1; k >= 0; k--) {
-      var n = order[k], c = 0;
+      var n = order[k], c = n.hiddenZero;
       for (var j = 0; j < n.children.length; j++) {
         var ch = n.children[j];
         c += counts[ch.line] + (ch.size === 0 ? 1 : 0);
@@ -347,8 +356,10 @@ var View = (function () {
     row("Clade count", "clade", num(n.clade) + " " + u, n.clade);
     row("Direct count", "direct", num(n.direct) + " " + u, n.direct);
     row("Percentage of total", "pct-total", pct(n.clade, s.total));
+    // Over the report's own parent row, also when the main-ranks view hides that row.
     row("Percentage of parent", "pct-parent", n.parent
-      ? pct(n.clade, n.parent.clade) + " of " + n.parent.name + " (line " + n.parent.line + ")"
+      ? pct(n.clade, n.parent.clade) + " of " + n.parent.name + " (line " + n.parent.line +
+        (view.byLine[n.parent.line] ? ")" : ", at a hidden level)")
       : "- (top-level row)");
     var v = view.byLine[n.line];
     var notes = v ? mismatchLines(v) : mismatchLines({ over: Math.max(-n.delta, 0), unaccounted: Math.max(n.delta, 0) });

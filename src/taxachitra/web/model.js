@@ -38,7 +38,8 @@ var Model = (function () {
     return { roots: roots, byLine: byLine, order: order };
   }
 
-  // A view node copies its row and adds the counts of hidden rows absorbed into it.
+  // A view node copies its row and adds the counts of hidden rows absorbed into it;
+  // hiddenZero is the number of those rows whose clade and direct counts are both 0.
   // unaccounted = max(delta, 0); over = max(-delta, 0). The tree is not modified.
   function viewTree(tree, mainOnly) {
     var shownOf = {};
@@ -54,6 +55,7 @@ var Model = (function () {
         up.hiddenDirect += n.direct;
         up.hiddenUnaccounted += Math.max(n.delta, 0);
         up.hiddenOver += Math.max(-n.delta, 0);
+        if (n.clade === 0 && n.direct === 0) up.hiddenZero++;
         for (var i = 0; i < n.warnings.length; i++) up.hiddenWarnings.push(n.warnings[i]);
         return;
       }
@@ -61,7 +63,7 @@ var Model = (function () {
         node: n, taxid: n.taxid, name: n.name, rank: n.rank, line: n.line,
         clade: n.clade, direct: n.direct, delta: n.delta, warnings: n.warnings,
         unaccounted: Math.max(n.delta, 0), over: Math.max(-n.delta, 0),
-        hiddenDirect: 0, hiddenUnaccounted: 0, hiddenOver: 0, hiddenWarnings: [],
+        hiddenDirect: 0, hiddenUnaccounted: 0, hiddenOver: 0, hiddenWarnings: [], hiddenZero: 0,
         parent: up, children: [], size: 0
       };
       shownOf[n.line] = v;
@@ -121,7 +123,7 @@ var Model = (function () {
       var item = stack.pop(), v = item.v, d = item.depth + 1;
       if (d >= columns) continue;
       var x = d * colW, scale = v.size > 0 ? item.h / v.size : 0, y = item.y;
-      var small = { count: 0, value: 0, size: 0, over: 0, unaccounted: 0, lines: [] };
+      var small = { count: 0, value: 0, size: 0, over: 0, unaccounted: 0, atHidden: 0, lines: [] };
       for (var i = 0; i < v.children.length; i++) {
         var c = v.children[i], h = c.size * scale;
         if (h < minPx) {
@@ -130,6 +132,7 @@ var Model = (function () {
           small.size += c.size;
           small.over += c.over + c.hiddenOver;
           small.unaccounted += c.unaccounted + c.hiddenUnaccounted;
+          small.atHidden += c.hiddenOver + c.hiddenUnaccounted;
           small.lines.push(c.line);
           continue;
         }
@@ -140,7 +143,7 @@ var Model = (function () {
       if (small.count) {
         var sh = small.size * scale;
         boxes.push({ line: v.line, kind: "small", value: small.value, count: small.count,
-                     lines: small.lines, unaccounted: small.unaccounted,
+                     lines: small.lines, unaccounted: small.unaccounted, atHidden: small.atHidden,
                      x: x, y: y, w: colW, h: sh, over: small.over, more: false });
         y += sh;
       }

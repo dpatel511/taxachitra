@@ -23,6 +23,12 @@ HIDDEN_OVER = ("100.00\t10\t0\tR\t1\troot\n"
                "30.00\t3\t0\tR1\t20\t  H\n"
                "50.00\t5\t5\tS\t30\t    B\n")
 ZERO = "0.00\t0\t0\tU\t0\tunclassified\n0.00\t0\t0\tR\t1\troot\n"
+# sub (G1) has count 0 and is hidden into genus; zs1 (S1) has count 0 and is hidden into zspec.
+ZERO_NUMBERED = ("100.00\t10\t0\tG\t5\tgenus\n"
+                 "100.00\t10\t10\tS\t6\t  alpha\n"
+                 "0.00\t0\t0\tG1\t7\t  sub\n"
+                 "0.00\t0\t0\tS\t8\t    zspec\n"
+                 "0.00\t0\t0\tS1\t9\t      zs1\n")
 
 # Plain projections only: view nodes are cyclic through parent and children.
 JS = """
@@ -41,6 +47,7 @@ window.T = {
                 unaccounted: v.unaccounted, over: v.over, hiddenDirect: v.hiddenDirect,
                 hiddenUnaccounted: v.hiddenUnaccounted, hiddenOver: v.hiddenOver,
                 hiddenWarnings: v.hiddenWarnings.length, warnings: v.warnings.length,
+                hiddenZero: v.hiddenZero,
                 size: Model.size(v), childClade: childClade,
                 children: v.children.map(function (c) { return c.line; }),
                 parent: v.parent ? v.parent.line : null});
@@ -191,6 +198,16 @@ def test_main_ranks_on_the_synthetic_file(basic):
         [7, "direct", 500, 0, 200, 200, 0, False],
         [7, "hidden-direct", 500, 200, 100, 100, 0, False],
     ]
+
+
+def test_hidden_rows_of_count_0_are_counted_in_their_shown_ancestor(open_chart):
+    page = open_chart({"z.kreport": ZERO_NUMBERED})
+    setup(page)
+    n = nodes(page, main_only=True)
+    assert sorted(n) == [1, 2, 4]
+    assert (n[1]["hiddenZero"], n[2]["hiddenZero"], n[4]["hiddenZero"]) == (1, 0, 1)
+    assert all(v["hiddenZero"] == 0 for v in nodes(page).values())
+    assert page.evaluate("T.view(true).hidden") == 2
 
 
 def test_view_tree_does_not_change_the_tree(basic):
