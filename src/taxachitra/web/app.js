@@ -3,11 +3,12 @@
 var App = (function () {
   "use strict";
   var data = JSON.parse(document.getElementById("data").textContent);
-  var trees = [], taxidLines = [], views = {};
+  var trees = [], taxidLines = [], views = {}, crossRecords = null;
 
   function defaults() {
     return { focusLine: null, selectedLine: null, mainOnly: false, columns: 6, search: "",
-             sortKey: "line", sortDesc: false };
+             sortKey: "line", sortDesc: false, tab: "sample", crossSort: "order", crossDesc: false,
+             crossDirect: false };
   }
 
   // A report line number, or null. Strings (from data-line attributes) become numbers;
@@ -20,7 +21,9 @@ var App = (function () {
 
   function render() {
     View.render(state);
+    Tables.renderTabs(state);  // before the tables draw: a hidden table has no height
     Tables.renderSample(state);
+    Tables.renderCross(state);
   }
   var state = defaults();
   state.sampleIndex = 0;
@@ -33,6 +36,12 @@ var App = (function () {
       taxidLines[i] = m;
     }
     return trees[i];
+  }
+
+  // The cross-sample records of all samples, built when first needed.
+  function cross() {
+    if (!crossRecords) crossRecords = Model.cross(data.samples.map(function (s, i) { return tree(i); }));
+    return crossRecords;
   }
 
   // One view per sample and rank setting, built when first needed.
@@ -72,6 +81,10 @@ var App = (function () {
     next.search = String(next.search);
     next.sortKey = Object.prototype.hasOwnProperty.call(Tables.keys, next.sortKey) ? next.sortKey : state.sortKey;
     next.sortDesc = !!next.sortDesc;
+    next.tab = next.tab === "sample" || (next.tab === "cross" && data.samples.length > 1) ? next.tab : state.tab;
+    next.crossSort = Tables.crossKey(next.crossSort) ? String(next.crossSort) : state.crossSort;
+    next.crossDesc = !!next.crossDesc;
+    next.crossDirect = !!next.crossDirect;
     next.focusLine = lineValue(next.focusLine);
     next.selectedLine = lineValue(next.selectedLine);
     // A focus on a row at a hidden level moves to its nearest shown ancestor; a line the
@@ -125,7 +138,7 @@ var App = (function () {
       set({ columns: e.target.value });
     });
     document.getElementById("reset").addEventListener("click", reset);
-    ["svg", "png", "tsv"].forEach(function (kind) {
+    ["svg", "png", "tsv", "cross-tsv"].forEach(function (kind) {
       document.getElementById("export-" + kind).addEventListener("click", function () { Export.download(kind); });
     });
     document.getElementById("breadcrumb").addEventListener("click", function (e) {
@@ -191,12 +204,36 @@ var App = (function () {
       if (!e.relatedTarget || !table.tBodies[0].contains(e.relatedTarget)) Tables.left();
     });
     document.getElementById("rows-wrap").addEventListener("scroll", Tables.drawWindow);
+    var tabs = document.getElementById("tabs");
+    tabs.addEventListener("click", function (e) {
+      var b = e.target.closest("button[role=tab]");
+      if (b) set({ tab: b.id.slice(4) });
+    });
+    // Arrow keys, Home and End move between the tabs and show the tab moved to.
+    tabs.addEventListener("keydown", function (e) {
+      var order = ["sample", "cross"], i = order.indexOf(state.tab), to = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") to = order[1 - i];  // two tabs: the other one
+      else if (e.key === "Home") to = "sample";
+      else if (e.key === "End") to = "cross";
+      if (to === null) return;
+      e.preventDefault();
+      set({ tab: to });
+      document.getElementById("tab-" + state.tab).focus();
+    });
+    document.getElementById("cross-direct").addEventListener("change", function (e) {
+      set({ crossDirect: e.target.checked });
+    });
+    document.getElementById("cross").tHead.addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-sort]");
+      if (b) set(Tables.nextCrossSort(state, b.getAttribute("data-sort")));
+    });
+    document.getElementById("cross-wrap").addEventListener("scroll", Tables.crossScrolled);
     window.addEventListener("resize", render);
   }
 
   wire();
   var api = {
-    data: data, tree: tree, view: view, set: set, reset: reset,
+    data: data, tree: tree, view: view, cross: cross, set: set, reset: reset,
     state: function () { return copy(state); }
   };
   return api;

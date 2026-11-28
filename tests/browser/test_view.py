@@ -71,7 +71,8 @@ DEEP = "".join(f"100.00\t10\t{10 if i == 40 else 0}\t{'R' if i == 1 else 'S' + s
                f"{'  ' * (i - 1)}level {i}\n" for i in range(1, 41))
 
 DEFAULT = {"focusLine": None, "selectedLine": None, "mainOnly": False, "columns": 6, "search": "",
-           "sortKey": "line", "sortDesc": False}
+           "sortKey": "line", "sortDesc": False, "tab": "sample", "crossSort": "order", "crossDesc": False,
+           "crossDirect": False}
 
 
 def box(page, line, kind="taxon"):
@@ -418,8 +419,15 @@ def test_reset_restores_the_state(open_chart):
     page.evaluate("App.set({focusLine: 3, selectedLine: 5, columns: 3, mainOnly: true,"
                   " sortKey: 'name', sortDesc: true})")
     page.fill("#search", "coli")
+    page.click("#tab-cross")
+    page.locator("#cross-direct").check(timeout=2000)
+    page.click('#cross thead button[data-sort="clade:1"]', timeout=2000)
+    assert state(page)["crossSort"] == "clade:1"
     page.click("#reset")
     assert state(page) == {**DEFAULT, "sampleIndex": 1}
+    assert page.locator("#tab-sample").get_attribute("aria-selected") == "true"
+    assert page.locator("#rows").is_visible() and not page.locator("#cross").is_visible()
+    assert page.locator("#cross-direct").is_checked() is False
     assert page.locator("#columns").input_value() == "6"
     assert page.locator("#main-ranks").is_checked(timeout=2000) is False
     assert page.locator("#hidden-count").get_attribute("data-value", timeout=2000) == "0"

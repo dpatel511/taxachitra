@@ -1,4 +1,4 @@
-// Figure (SVG, PNG) and table (TSV) exports of the current sample.
+// Figure (SVG, PNG) and table (TSV) exports of the current sample, and the cross-sample TSV.
 // The figure is a copy of the drawn icicle with every style resolved into the file, and a
 // caption that carries what the page states around the chart. Report text enters the copy
 // only as text nodes; XML serialisation escapes it.
@@ -244,6 +244,29 @@ var Export = (function () {
     return out.join("\n") + "\n";
   }
 
+  // Every taxid of every sample, in order of first listing, whatever the page shows. A flagged
+  // taxid's name and rank hold its distinct values joined with "; ", in sample order. A taxid
+  // a sample does not list is NA there, never 0; its percentage is NA too when the total is 0.
+  function crossTsv() {
+    var samples = App.data.samples, head = ["taxid", "name", "rank", "flagged"], out = [];
+    samples.forEach(function (s) {
+      var n = cell(s.name);
+      head.push(n + "_clade", n + "_direct", n + "_percent_of_total");
+    });
+    out.push(head.join("\t"));
+    App.cross().forEach(function (r) {
+      var row = [r.taxid, cell(Model.distinct(r, "name").join("; ")), cell(Model.distinct(r, "rank").join("; ")),
+                 r.flagged ? "yes" : "no"];
+      r.per.forEach(function (p, i) {
+        if (!p) { row.push("NA", "NA", "NA"); return; }
+        var pct = Model.percent(p.clade, samples[i].total);
+        row.push(p.clade, p.direct, pct === null ? "NA" : pct.toFixed(6));
+      });
+      out.push(row.join("\t"));
+    });
+    return out.join("\n") + "\n";
+  }
+
   // ---- saving -----------------------------------------------------------------
 
   // Only ASCII letters, digits, ".", "_" and "-"; never empty; no leading or trailing dot or dash.
@@ -296,11 +319,16 @@ var Export = (function () {
       run("TSV", sampleBase() + "_table.tsv", function () {
         return new Blob([sampleTsv()], { type: "text/tab-separated-values" });
       });
+    },
+    "cross-tsv": function () {
+      run("Cross-sample TSV", "cross_sample_table.tsv", function () {
+        return new Blob([crossTsv()], { type: "text/tab-separated-values" });
+      });
     }
   };
 
   function download(kind) { KINDS[kind](); }
 
-  return { svg: svgText, png: png, sampleTsv: sampleTsv, cell: cell, safeName: safeName,
+  return { svg: svgText, png: png, sampleTsv: sampleTsv, crossTsv: crossTsv, cell: cell, safeName: safeName,
            run: run, save: save, download: download };
 })();

@@ -20,21 +20,24 @@ def browser():
 
 @pytest.fixture
 def open_chart(browser, tmp_path):
-    """open_chart({file name: report text}, fmt) -> page showing the chart of those reports.
+    """open_chart({file name: report text}, fmt, names) -> page showing the chart of those reports.
+
+    names, when given, is passed as --names.
 
     At teardown, fails on any console error, page error, or request other than the file
     itself, data: and blob:.
     """
     pages = []
 
-    def _open(texts, fmt="kraken2"):
+    def _open(texts, fmt="kraken2", names=None):
         paths = []
         for name, text in texts.items():
             p = tmp_path / name
             p.write_bytes(text.encode("utf-8"))
             paths.append(str(p))
         out = tmp_path / f"chart{len(pages)}.html"
-        assert main(["chart", "--format", fmt, "--quiet", "-o", str(out), *paths]) == 0
+        extra = [] if names is None else ["--names", ",".join(names)]
+        assert main(["chart", "--format", fmt, "--quiet", "-o", str(out), *extra, *paths]) == 0
         url = out.as_uri()
         page = browser.new_page()
         record = {"url": url, "console": [], "errors": [], "requests": []}

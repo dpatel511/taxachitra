@@ -164,5 +164,64 @@ var Model = (function () {
     return total > 0 ? 100 * count / total : null;
   }
 
-  return { buildTree: buildTree, viewTree: viewTree, size: size, layout: layout, percent: percent };
+  // Lineage text of a row: the names of its ancestors, top first. A loop, not recursion.
+  function lineageText(node) {
+    var names = [];
+    for (var a = node.parent; a; a = a.parent) names.push(a.name);
+    return names.reverse().join(" > ");
+  }
+
+  // One record per taxid listed in any of the trees (one per sample, in sample order), in
+  // order of first listing: sample order, then report line.
+  //   per[i]: {clade, direct} of that taxid in sample i, or null when sample i does not list it.
+  //   variants: each distinct (name, rank, lineage) of the taxid, in order of first listing,
+  //     with the samples that list it so; lineage is the ancestors' names. flagged: more than one.
+  //     The lineage text is filled in for flagged records only; for the others it is null.
+  // Linear in the rows of all trees: lineages are compared by an interned id built from the
+  // parent's id and name, and variants are found through a key, not by scanning.
+  function cross(trees) {
+    var byTaxid = new Map(), out = [], lineageIds = new Map(), variantOf = new Map();
+    trees.forEach(function (tree, s) {
+      var lid = {};  // report line -> lineage id
+      tree.order.forEach(function (n) {
+        var id = 0;
+        if (n.parent) {
+          var k = lid[n.parent.line] + "\u0000" + n.parent.name;
+          id = lineageIds.get(k);
+          if (id === undefined) { id = lineageIds.size + 1; lineageIds.set(k, id); }
+        }
+        lid[n.line] = id;
+        var r = byTaxid.get(n.taxid);
+        if (!r) {
+          r = { taxid: n.taxid, variants: [], flagged: false, per: new Array(trees.length).fill(null) };
+          byTaxid.set(n.taxid, r);
+          out.push(r);
+        }
+        r.per[s] = { clade: n.clade, direct: n.direct };
+        var vk = n.taxid + "\u0000" + id + "\u0000" + n.rank + "\u0000" + n.name, v = variantOf.get(vk);
+        if (!v) {
+          v = { name: n.name, rank: n.rank, lineage: null, samples: [], node: n };
+          variantOf.set(vk, v);
+          r.variants.push(v);
+        }
+        v.samples.push(s);
+      });
+    });
+    out.forEach(function (r) {
+      if (r.variants.length < 2) return;
+      r.flagged = true;
+      r.variants.forEach(function (v) { v.lineage = lineageText(v.node); });
+    });
+    return out;
+  }
+
+  // The distinct values of one field of a record's variants, in order of first listing.
+  function distinct(record, field) {
+    var seen = new Set();
+    record.variants.forEach(function (v) { seen.add(v[field]); });
+    return Array.from(seen);  // a Set keeps insertion order
+  }
+
+  return { buildTree: buildTree, viewTree: viewTree, size: size, layout: layout, percent: percent,
+           cross: cross, distinct: distinct };
 })();

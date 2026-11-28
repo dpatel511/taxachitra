@@ -1,20 +1,99 @@
-// Table of the current sample, and search. Every report row is listed, whatever the chart
-// shows. Only the rows in view are in the DOM: the body holds a spacer row above and below
-// them, so a report of any length keeps a bounded number of <tr> elements.
+// Table of the current sample, the cross-sample table, their tabs, and search. Every report
+// row is listed, whatever the chart shows. Only the rows in view are in the DOM: the body holds
+// a spacer row above and below them, so a report of any length keeps a bounded number of <tr>
+// elements.
 var Tables = (function () {
   "use strict";
 
-  var ROW_H = 24, EXTRA = 15;  // row height in px (fixed in page.css), rows drawn beyond the view
+  var ROW_H = 24, EXTRA = 15;  // row height in px (fixed in page.css), items drawn beyond the view
   var KEYS = { line: 1, name: 1, rank: 1, taxid: 1, clade: 1, direct: 1 };
   var FIRST_DESC = { clade: 1, direct: 1 };  // a new sort on these starts largest first
   var wrap = document.getElementById("rows-wrap");
   var body = document.querySelector("#rows tbody");
   var lowerCache = new WeakMap(), sortCache = new WeakMap();
   // current: the line of the row last focused in the table, or null.
-  // from: index in rows of the first drawn row.
-  var shown = { key: null, rows: [], total: 0, selected: null, current: null, from: 0 };
+  var shown = { key: null, total: 0, selected: null, current: null };
 
   function byId(id) { return document.getElementById(id); }
+
+  function spacer(h, cols) {
+    var tr = document.createElement("tr"), c = document.createElement("td");
+    tr.className = "spacer";
+    c.colSpan = cols;
+    tr.style.height = h + "px";
+    tr.appendChild(c);
+    return tr;
+  }
+
+  // A table body that holds only the items in view, plus EXTRA above and below, between two
+  // spacer rows. opts: draw(item) -> a tr or a fragment of trs; cols() -> columns spanned by a
+  // spacer; lines(item) -> number of ROW_H rows an item takes (absent: every item takes one);
+  // attr: the attribute naming a focusable drawn row, whose focus survives a redraw (optional);
+  // after(): called after each draw.
+  function virtualBody(wrap, body, opts) {
+    var w = { items: [], from: 0, tops: null };
+
+    // Offset of item i from the top of the body; tops holds the prefix sums when heights vary.
+    function top(i) { return w.tops ? w.tops[i] : i * ROW_H; }
+
+    // Largest item index whose top is at or above y (0 for y above the first item).
+    function index(y) {
+      var lo = 0, hi = w.items.length - 1;
+      while (lo < hi) {
+        var mid = (lo + hi + 1) >> 1;
+        if (w.tops[mid] <= y) lo = mid; else hi = mid - 1;
+      }
+      return lo;
+    }
+
+    w.set = function (items) {
+      w.items = items;
+      if (!opts.lines) return;
+      var t = new Float64Array(items.length + 1);
+      for (var i = 0; i < items.length; i++) t[i + 1] = t[i] + opts.lines(items[i]) * ROW_H;
+      w.tops = t;
+    };
+
+    // Draws the items in view. Keeps DOM focus on the row that had it, when it is still drawn.
+    w.draw = function () {
+      var items = w.items, n = items.length, before = document.activeElement, keep = null;
+      if (opts.attr && before && before.parentNode === body && before.hasAttribute(opts.attr)) keep = before.getAttribute(opts.attr);
+      var head = body.parentNode.tHead.offsetHeight, from, to;
+      if (!w.tops) {
+        from = Math.max(0, Math.floor((wrap.scrollTop - head) / ROW_H) - EXTRA);
+        to = Math.min(n, from + Math.ceil(wrap.clientHeight / ROW_H) + 2 * EXTRA);
+      } else if (n) {
+        var y = wrap.scrollTop - head;
+        from = Math.max(0, index(y) - EXTRA);
+        to = Math.min(n, index(y + wrap.clientHeight) + 1 + EXTRA);
+      } else {
+        from = to = 0;
+      }
+      var frag = document.createDocumentFragment(), cols = opts.cols();
+      frag.appendChild(spacer(top(from), cols));
+      for (var i = from; i < to; i++) frag.appendChild(opts.draw(items[i]));
+      frag.appendChild(spacer(top(n) - top(to), cols));
+      // The rows are replaced in one call. Removed one child at a time, the body is half empty
+      // when the focused row goes; the browser lays it out then (focus fix-up) and clamps the
+      // scroll position, to 0 near the end of the table. Replaced in one call, the focusout that
+      // the removal fires already sees the new rows.
+      body.replaceChildren(frag);
+      w.from = from;
+      if (keep !== null) {
+        var tr = body.querySelector("tr[" + opts.attr + '="' + keep + '"]');
+        if (tr) tr.focus({ preventScroll: true });
+      }
+      if (opts.after) opts.after();  // after focus is restored
+    };
+
+    // Scrolls so that item j is wholly in view, if it is not.
+    w.reveal = function (j) {
+      var head = body.parentNode.tHead.offsetHeight, t = head + top(j), b = head + top(j + 1);
+      if (t < wrap.scrollTop + head) wrap.scrollTop = t - head;
+      else if (b > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = b - wrap.clientHeight;
+    };
+    return w;
+  }
 
   function td(text, field, value) {
     var e = document.createElement("td");
@@ -137,14 +216,12 @@ var Tables = (function () {
     return tr;
   }
 
-  function spacer(h) {
-    var tr = document.createElement("tr"), c = document.createElement("td");
-    tr.className = "spacer";
-    c.colSpan = 7;
-    tr.style.height = h + "px";
-    tr.appendChild(c);
-    return tr;
-  }
+  var sampleBody = virtualBody(wrap, body, {
+    attr: "data-line",
+    cols: function () { return 7; },
+    draw: function (n) { return rowEl(n, shown.total, shown.selected); },
+    after: setTabRow
+  });
 
   // Roving tabindex: exactly one drawn row is reachable with Tab, so that one Tab leaves the
   // table; arrow keys move between rows. The tab stop is, in order: the row that has DOM focus;
@@ -156,7 +233,7 @@ var Tables = (function () {
     var head = body.parentNode.tHead.offsetHeight;
     var low = wrap.scrollTop + head, high = wrap.scrollTop + wrap.clientHeight;
     function visible(k) {
-      var top = head + (shown.from + k) * ROW_H;
+      var top = head + (sampleBody.from + k) * ROW_H;
       return top >= low && top + ROW_H <= high;
     }
     for (i = 0; i < trs.length && pick === null; i++) if (trs[i] === document.activeElement) pick = trs[i];
@@ -177,36 +254,14 @@ var Tables = (function () {
     setTabRow();
   }
 
-  // Draws the rows in view. Called after each render and on scroll; keeps DOM focus on the
-  // row that had it, when that row is still drawn.
-  function drawWindow() {
-    var rows = shown.rows, before = document.activeElement, keep = null;
-    if (before && before.parentNode === body && before.hasAttribute("data-line")) keep = before.getAttribute("data-line");
-    var head = body.parentNode.tHead.offsetHeight;
-    var from = Math.max(0, Math.floor((wrap.scrollTop - head) / ROW_H) - EXTRA);
-    var to = Math.min(rows.length, from + Math.ceil(wrap.clientHeight / ROW_H) + 2 * EXTRA);
-    var frag = document.createDocumentFragment();
-    frag.appendChild(spacer(from * ROW_H));
-    for (var i = from; i < to; i++) frag.appendChild(rowEl(rows[i], shown.total, shown.selected));
-    frag.appendChild(spacer((rows.length - to) * ROW_H));
-    // The rows are replaced in one call. Removed one child at a time, the body is half empty
-    // when the focused row goes; the browser lays it out then (focus fix-up) and clamps the
-    // scroll position, to 0 near the end of the table. Replaced in one call, the focusout that
-    // the removal fires already sees the new rows.
-    body.replaceChildren(frag);
-    shown.from = from;
-    if (keep !== null) {
-      var tr = body.querySelector('tr[data-line="' + keep + '"]');
-      if (tr) tr.focus({ preventScroll: true });
-    }
-    setTabRow();  // after focus is restored, which it keeps as the tab stop
-  }
+  // Draws the rows in view. Called after each render and on scroll.
+  function drawWindow() { sampleBody.draw(); }
 
   function renderSample(state) {
     var tree = App.tree(state.sampleIndex), s = App.data.samples[state.sampleIndex];
     var key = [state.sampleIndex, state.sortKey, state.sortDesc, state.search.trim().toLowerCase()].join("|");
     if (key !== shown.key) {
-      shown.rows = filtered(tree, state);
+      sampleBody.set(filtered(tree, state));
       shown.key = key;
       wrap.scrollTop = 0;
     }
@@ -215,7 +270,7 @@ var Tables = (function () {
     var search = byId("search");
     if (search.value !== state.search) search.value = state.search;
     renderHead(state);
-    var all = tree.order.length, n = shown.rows.length;
+    var all = tree.order.length, n = sampleBody.items.length;
     byId("rows-note").textContent = state.search.trim()
       ? View.num(n) + " of " + View.num(all) + " report rows match the search, whatever the chart shows."
       : "All " + View.num(all) + " rows of the report, whatever the chart shows" +
@@ -227,13 +282,11 @@ var Tables = (function () {
 
   // The table row to move to from row tr by delta rows (scrolling it into view), or null.
   function step(tr, delta) {
-    var line = Number(tr.getAttribute("data-line")), rows = shown.rows, i;
+    var line = Number(tr.getAttribute("data-line")), rows = sampleBody.items, i;
     for (i = 0; i < rows.length; i++) if (rows[i].line === line) break;
     var j = i + delta;
     if (i === rows.length || j < 0 || j >= rows.length) return null;
-    var head = body.parentNode.tHead.offsetHeight, top = head + j * ROW_H;
-    if (top < wrap.scrollTop + head) wrap.scrollTop = top - head;
-    else if (top + ROW_H > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = top + ROW_H - wrap.clientHeight;
+    sampleBody.reveal(j);
     shown.current = rows[j].line;
     drawWindow();
     return body.querySelector('tr[data-line="' + rows[j].line + '"]');
@@ -245,6 +298,290 @@ var Tables = (function () {
     return { sortKey: key, sortDesc: !!FIRST_DESC[key] };
   }
 
+  // ---- tabs ------------------------------------------------------------------
+
+  // With one sample there is no cross-sample table, so no tabs.
+  function renderTabs(state) {
+    var multi = App.data.samples.length > 1;
+    byId("tabs").hidden = !multi;
+    byId("export-cross-tsv").hidden = !multi;
+    ["sample", "cross"].forEach(function (t) {
+      var b = byId("tab-" + t), on = state.tab === t;
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.setAttribute("tabindex", on ? "0" : "-1");
+    });
+    byId("sample-table").hidden = state.tab !== "sample";
+    byId("cross-table").hidden = state.tab !== "cross";
+  }
+
+  // ---- cross-sample table ---------------------------------------------------
+  // One row per taxid listed in any sample. Rows are not selectable; the scroll area takes
+  // focus. A flagged taxid takes one line more per variant, each variant on its own line,
+  // so every item's height is known without measuring.
+
+  var CROSS_FIXED = { order: 1, taxid: 1, name: 1, rank: 1 };
+  var CROSS_FIRST_DESC = { clade: 1, direct: 1 };
+  var REM = { taxid: 6.5, name: 16, rank: 4.5, clade: 11, direct: 11, pct: 7 };  // column widths
+  var crossWrap = byId("cross-wrap"), crossTable = byId("cross"), crossTbody = crossTable.tBodies[0];
+  var crossShown = { recs: null, lower: null, sortId: null, sorted: null, key: null, headKey: null, cols: 3 };
+  var crossBody = virtualBody(crossWrap, crossTbody, {
+    cols: function () { return crossShown.cols; },
+    lines: function (r) { return r.flagged ? 1 + r.variants.length : 1; },
+    draw: crossRow
+  });
+
+  // A sort key of the cross table: order, taxid, name, rank, or clade:i / direct:i for sample i.
+  function crossKey(key) {
+    key = String(key);
+    if (Object.prototype.hasOwnProperty.call(CROSS_FIXED, key)) return true;
+    var m = /^(clade|direct):(0|[1-9][0-9]*)$/.exec(key);
+    return !!m && Number(m[2]) < App.data.samples.length;
+  }
+
+  function nextCrossSort(state, key) {
+    if (key === state.crossSort) return { crossSort: key, crossDesc: !state.crossDesc };
+    return { crossSort: key, crossDesc: !!CROSS_FIRST_DESC[key.split(":")[0]] };
+  }
+
+  function crossRecords() {
+    var recs = App.cross();
+    if (crossShown.recs !== recs) {
+      crossShown.recs = recs;
+      crossShown.lower = new Map();
+      recs.forEach(function (r) {
+        crossShown.lower.set(r, r.variants.map(function (v) { return v.name.toLowerCase(); }));
+      });
+      crossShown.sortId = null;
+    }
+    return recs;
+  }
+
+  // Records sorted by key, ties by first listing. For a sample column, records that sample
+  // does not list come last in both directions. Only the latest sort is kept.
+  function crossSorted(key, desc) {
+    var recs = crossRecords(), id = key + (desc ? "-" : "+");
+    if (crossShown.sortId === id) return crossShown.sorted;
+    var idx = [], missing = [], sign = desc ? -1 : 1, val, i;
+    var m = /^(clade|direct):([0-9]+)$/.exec(key);
+    if (m) {
+      var field = m[1], s = Number(m[2]);
+      for (i = 0; i < recs.length; i++) (recs[i].per[s] ? idx : missing).push(i);
+      val = function (k) { return recs[k].per[s][field]; };
+    } else {
+      for (i = 0; i < recs.length; i++) idx.push(i);
+      val = key === "taxid" ? function (k) { return recs[k].taxid; }
+          : key === "name" ? function (k) { return crossShown.lower.get(recs[k])[0]; }
+          : key === "rank" ? function (k) { return recs[k].variants[0].rank; }
+          : null;
+    }
+    if (val) idx.sort(function (a, b) {
+      var x = val(a), y = val(b);
+      return x < y ? -sign : x > y ? sign : a - b;
+    });
+    crossShown.sortId = id;
+    crossShown.sorted = idx.concat(missing).map(function (k) { return recs[k]; });
+    return crossShown.sorted;
+  }
+
+  // The search rule of the sample table, over every variant name and the taxid.
+  function crossFiltered(state) {
+    var rows = crossSorted(state.crossSort, state.crossDesc), q = state.search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(function (r) {
+      var low = crossShown.lower.get(r);
+      for (var k = 0; k < low.length; k++) if (test(q, r.taxid, low[k])) return true;
+      return false;
+    });
+  }
+
+  function crossTd(text, field, sample, value) {
+    var e = td(text, field, value);
+    e.setAttribute("data-sample", String(sample));
+    if (text === "not listed") e.setAttribute("data-listed", "no");
+    return e;
+  }
+
+  function crossRow(r) {
+    var samples = App.data.samples, direct = crossShown.direct;
+    var tr = document.createElement("tr");
+    tr.setAttribute("data-taxid", String(r.taxid));
+    tr.setAttribute("data-flagged", r.flagged ? "yes" : "no");
+    if (r.flagged) tr.className = "flagged";
+    tr.appendChild(td(String(r.taxid), "taxid"));
+    var names = Model.distinct(r, "name").join("; ");
+    var name = td(r.flagged ? "Flagged: " + names : names, "name");
+    name.title = names;
+    tr.appendChild(name);
+    tr.appendChild(td(Model.distinct(r, "rank").join("; "), "rank"));
+    for (var i = 0; i < samples.length; i++) {
+      var p = r.per[i];
+      if (!p) {
+        tr.appendChild(crossTd("not listed", "clade", i));
+        if (direct) tr.appendChild(crossTd("not listed", "direct", i));
+        tr.appendChild(crossTd("not listed", "pct", i));
+        continue;
+      }
+      tr.appendChild(crossTd(View.num(p.clade), "clade", i, p.clade));
+      if (direct) tr.appendChild(crossTd(View.num(p.direct), "direct", i, p.direct));
+      tr.appendChild(crossTd(View.pct(p.clade, samples[i].total), "pct", i));
+    }
+    if (!r.flagged) return tr;
+    var frag = document.createDocumentFragment();
+    frag.appendChild(tr);
+    r.variants.forEach(function (v, k) {
+      var vr = document.createElement("tr"), c = document.createElement("td");
+      vr.className = "variant";
+      vr.setAttribute("data-variant-of", String(r.taxid));
+      c.colSpan = crossShown.cols;
+      function part(label, field, text) {
+        c.appendChild(document.createTextNode(label));
+        var s = document.createElement("span");
+        s.setAttribute("data-field", field);
+        s.textContent = text;
+        c.appendChild(s);
+      }
+      c.appendChild(document.createTextNode("Variant " + (k + 1) + " of " + r.variants.length + ": "));
+      part("name ", "name", v.name);
+      part("; rank ", "rank", v.rank);
+      part("; lineage ", "lineage", v.lineage);
+      if (!v.lineage) c.appendChild(document.createTextNode("(none: a top-level row)"));
+      part("; in ", "samples", v.samples.map(function (s) { return samples[s].name; }).join(", "));
+      vr.appendChild(c);
+      frag.appendChild(vr);
+    });
+    return frag;
+  }
+
+  // Head and column widths; rebuilt only when the columns change, so that a head button
+  // keeps focus after a sort.
+  function buildCrossHead(direct) {
+    var samples = App.data.samples, u = View.units[App.data.format];
+    var cg = crossTable.querySelector("colgroup"), row = crossTable.tHead.rows[0];
+    var cols = document.createDocumentFragment(), ths = document.createDocumentFragment(), width = 0;
+    function th(kind, attrs, build) {
+      var c = document.createElement("col");
+      c.style.width = REM[kind] + "rem";
+      width += REM[kind];
+      cols.appendChild(c);
+      var e = document.createElement("th");
+      Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+      build(e);
+      ths.appendChild(e);
+    }
+    function button(e, sort, text) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("data-sort", sort);
+      b.textContent = text;
+      e.appendChild(b);
+    }
+    th("taxid", { "data-field": "taxid" }, function (e) { button(e, "taxid", "Taxid"); });
+    th("name", { "data-field": "name" }, function (e) { button(e, "name", "Name"); });
+    th("rank", { "data-field": "rank" }, function (e) { button(e, "rank", "Rank"); });
+    samples.forEach(function (s, i) {
+      var total = View.num(s.total) + " " + u;
+      function sampleHead(e, what, sort, mark) {
+        if (sort) button(e, sort, s.name); else e.appendChild(document.createTextNode(s.name));
+        e.appendChild(document.createElement("br"));
+        e.appendChild(document.createTextNode("total "));
+        if (mark) {
+          var t = document.createElement("span");
+          t.setAttribute("data-total", String(i));
+          t.setAttribute("data-value", String(s.total));
+          t.textContent = View.num(s.total);
+          e.appendChild(t);
+          e.appendChild(document.createTextNode(" " + u));
+        } else {
+          e.appendChild(document.createTextNode(total));
+        }
+        e.appendChild(document.createElement("br"));
+        e.appendChild(document.createTextNode(what));
+      }
+      th("clade", { "data-sample": String(i), "data-col": "clade" }, function (e) {
+        sampleHead(e, "clade count", "clade:" + i, true);
+      });
+      if (direct) th("direct", { "data-sample": String(i), "data-col": "direct" }, function (e) {
+        sampleHead(e, "direct count", "direct:" + i, false);
+      });
+      th("pct", { "data-sample": String(i), "data-col": "pct" }, function (e) {
+        sampleHead(e, "% of total", null, false);
+      });
+    });
+    cg.replaceChildren(cols);
+    row.replaceChildren(ths);
+    crossTable.style.width = width + "rem";
+    crossShown.cols = row.cells.length;
+  }
+
+  function crossNote(state, n, all, flagged) {
+    var box = byId("cross-note");
+    box.replaceChildren();
+    function count(v, id) {
+      var s = document.createElement("span");
+      if (id) s.id = id;
+      s.setAttribute("data-value", String(v));
+      s.textContent = View.num(v);
+      box.appendChild(s);
+    }
+    function text(t) { box.appendChild(document.createTextNode(t)); }
+    if (state.search.trim()) {
+      count(n, "cross-match");
+      text(" of ");
+      count(all);
+      text(" taxa match the search (any name of the taxid, or the taxid). The cross-sample TSV lists all " +
+           View.num(all) + ". ");
+    } else {
+      count(all);
+      text(" taxa listed in any of " + View.num(App.data.samples.length) + " samples" +
+           (state.crossSort === "order" ? ", in order of first listing (sample order, then report line). " : ". "));
+    }
+    if (flagged) {
+      count(flagged, "cross-flagged");
+      text(flagged === 1 ? " taxid is" : " taxids are");
+      text(" flagged: a different name, rank or lineage (the names of its ancestors) in different samples," +
+           " which can happen when the databases differ; each variant is listed under its row. ");
+    }
+    text("A taxon a report does not list shows “not listed”, never 0. Percentages are of each sample's" +
+         " own total. No differences, ratios or normalisation between samples.");
+  }
+
+  function renderCross(state) {
+    byId("cross-direct").checked = state.crossDirect;
+    if (state.tab !== "cross") return;
+    var recs = crossRecords();
+    if (crossShown.headKey !== String(state.crossDirect)) {
+      crossShown.direct = state.crossDirect;
+      buildCrossHead(state.crossDirect);
+      crossShown.headKey = String(state.crossDirect);
+    }
+    crossTable.tHead.querySelectorAll("button[data-sort]").forEach(function (b) {
+      var k = b.getAttribute("data-sort"), th = b.parentNode;
+      if (k === state.crossSort) th.setAttribute("aria-sort", state.crossDesc ? "descending" : "ascending");
+      else th.removeAttribute("aria-sort");
+      b.setAttribute("data-mark", k === state.crossSort ? (state.crossDesc ? " ▼" : " ▲") : "");
+    });
+    var key = [state.crossSort, state.crossDesc, state.search.trim().toLowerCase()].join("|");
+    if (key !== crossShown.key) {
+      crossBody.set(crossFiltered(state));
+      crossShown.key = key;
+      crossWrap.scrollTop = 0;
+    }
+    var flagged = 0;
+    for (var i = 0; i < recs.length; i++) if (recs[i].flagged) flagged++;
+    crossNote(state, crossBody.items.length, recs.length, flagged);
+    crossBody.draw();
+  }
+
+  // Redraws on vertical scrolls only; a sideways scroll keeps the drawn rows.
+  var crossTop = 0;
+  function crossScrolled() {
+    if (crossWrap.scrollTop === crossTop) return;
+    crossTop = crossWrap.scrollTop;
+    crossBody.draw();
+  }
+
   return { renderSample: renderSample, matches: matches, test: test, drawWindow: drawWindow, step: step,
-           focused: focused, left: setTabRow, nextSort: nextSort, keys: KEYS };
+           focused: focused, left: setTabRow, nextSort: nextSort, keys: KEYS,
+           renderTabs: renderTabs, renderCross: renderCross, crossKey: crossKey, nextCrossSort: nextCrossSort,
+           crossScrolled: crossScrolled };
 })();
