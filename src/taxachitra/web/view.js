@@ -191,7 +191,7 @@ var View = (function () {
     g.style.setProperty("--hue", kind === "small" ? SMALL : hue(tree, b.line));
     var t = texts(b, v, total);
     var zeros = kind === "taxon" ? zeroUnder[b.line] || 0 : 0;
-    if (zeros) t[1] += "\n" + zeros + (zeros === 1 ? " row" : " rows") + " directly below it with a count of 0 not drawn";
+    if (zeros) t[1] += "\n" + zeros + (zeros === 1 ? " row below it has" : " rows below it have") + " a count of 0 and no box";
     var title = svgEl("title", {});
     title.textContent = t[1];
     g.appendChild(title);
@@ -216,6 +216,31 @@ var View = (function () {
     return g;
   }
 
+  // For every shown row, the number of rows of size 0 below it in the view (itself
+  // excluded). One pass per view, cached; children are reached with a stack, not recursion.
+  var zeroCache = new WeakMap();
+  function zeroCounts(view) {
+    var counts = zeroCache.get(view);
+    if (counts) return counts;
+    counts = {};
+    var order = [], stack = view.roots.slice();
+    while (stack.length) {
+      var v = stack.pop();
+      order.push(v);
+      for (var i = 0; i < v.children.length; i++) stack.push(v.children[i]);
+    }
+    for (var k = order.length - 1; k >= 0; k--) {
+      var n = order[k], c = 0;
+      for (var j = 0; j < n.children.length; j++) {
+        var ch = n.children[j];
+        c += counts[ch.line] + (ch.size === 0 ? 1 : 0);
+      }
+      counts[n.line] = c;
+    }
+    zeroCache.set(view, counts);
+    return counts;
+  }
+
   function renderIcicle(state, tree, view, focus) {
     var s = App.data.samples[state.sampleIndex];
     var before = document.activeElement, keep = null;
@@ -232,15 +257,11 @@ var View = (function () {
     defs.appendChild(pat);
     svg.appendChild(defs);
     var boxes = Model.layout(view, focus ? focus.line : null, { columns: state.columns, width: W, height: H }).boxes;
-    // Rows whose drawn height is 0 (count 0) are not drawn and not enlarged; they are
-    // counted here, in total and per parent, so that the page says so.
-    var zeroUnder = {}, notDrawn = 0;
-    boxes.forEach(function (b) {
-      if (b.h > 0) return;
-      var k = b.kind === "small" ? b.count : b.kind === "taxon" ? 1 : 0;
-      notDrawn += k;
-      if (b.kind === "small") zeroUnder[b.line] = (zeroUnder[b.line] || 0) + k;
-    });
+    // Rows of size 0 (count 0) get no box and are not enlarged. The page states how many
+    // there are in the shown part of the tree, whatever the columns and merging.
+    var zeroUnder = zeroCounts(view), notDrawn = 0;
+    if (focus) notDrawn = zeroUnder[focus.line];
+    else view.roots.forEach(function (r) { notDrawn += zeroUnder[r.line] + (r.size === 0 ? 1 : 0); });
     drawn = [];
     var frag = document.createDocumentFragment();
     boxes.forEach(function (b) {
@@ -250,8 +271,8 @@ var View = (function () {
     });
     svg.appendChild(frag);
     var uneven = s.warnings.some(function (w) { return w.code === "clade_mismatch"; });
-    var zeroText = notDrawn ? " " + notDrawn + (notDrawn === 1 ? " listed row is" : " listed rows are") +
-      " not drawn here because the count is 0 (the box would have no height)." : "";
+    var zeroText = notDrawn ? " " + notDrawn + (notDrawn === 1 ? " listed row has" : " listed rows have") +
+      " a count of 0 and no box." : "";
     var note;
     if (s.total === 0) note = "Every count in this report is 0; the boxes have no height." + zeroText;
     else if (focus && focus.size === 0) note = "The focused row and every row below it have a count of 0." + zeroText;

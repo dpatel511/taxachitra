@@ -43,6 +43,25 @@ ZERO_CHILDREN = ("100.00\t10\t0\tR\t1\troot\n"
                  "100.00\t10\t10\tS\t6\t    alpha\n"
                  "0.00\t0\t0\tS\t7\t    beta\n"
                  "0.00\t0\t0\tS\t8\t    gamma\n")
+# A zero-count species with two zero-count strains under a counted genus.
+ZERO_SUBTREE = ("100.00\t10\t0\tR\t1\troot\n"
+                "100.00\t10\t0\tG\t5\t  genus\n"
+                "100.00\t10\t10\tS\t6\t    alpha\n"
+                "0.00\t0\t0\tS\t7\t    zspec\n"
+                "0.00\t0\t0\tS1\t8\t      zs1\n"
+                "0.00\t0\t0\tS1\t9\t      zs2\n")
+# A zero-count numbered rank with zero-count rows below it.
+ZERO_NUMBERED = ("100.00\t10\t0\tG\t5\tgenus\n"
+                 "100.00\t10\t10\tS\t6\t  alpha\n"
+                 "0.00\t0\t0\tG1\t7\t  sub\n"
+                 "0.00\t0\t0\tS\t8\t    zspec\n"
+                 "0.00\t0\t0\tS1\t9\t      zs1\n")
+# Every row 0, five levels deep.
+ZERO_DEEP = ("0.00\t0\t0\tU\t0\tunclassified\n"
+             "0.00\t0\t0\tR\t1\troot\n"
+             "0.00\t0\t0\tD\t2\t  Bacteria\n"
+             "0.00\t0\t0\tP\t1224\t    Pseudomonadota\n"
+             "0.00\t0\t0\tS\t562\t      Escherichia coli\n")
 HOSTILE_NAMES = ['</script><img src=x onerror="window.pwned=1">', '<b>bold</b> & "q" Ü菌']
 HOSTILE = ("100.00\t10\t0\tR\t1\troot\n"
            f"60.00\t6\t6\tS\t10\t  {HOSTILE_NAMES[0]}\n"
@@ -280,10 +299,36 @@ def test_zero_count_rows_that_are_not_drawn_are_stated(open_chart):
     assert box(page, 3).count() == 1
     assert box(page, 2, "small").count() == 0  # zero height: not drawn, not enlarged
     note = page.locator("#icicle-note").inner_text()
-    assert "2 listed rows are not drawn here because the count is 0" in note
-    assert "2 rows directly below it with a count of 0 not drawn" in box(page, 2).locator("title").text_content()
+    assert "2 listed rows have a count of 0 and no box." in note
+    assert "2 rows below it have a count of 0 and no box" in box(page, 2).locator("title").text_content()
     page.evaluate("App.set({focusLine: 4})")
     assert "The focused row and every row below it have a count of 0." in page.locator("#icicle-note").inner_text()
+
+
+def zero_note(page):
+    return page.locator("#icicle-note").inner_text()
+
+
+def test_zero_rows_below_a_zero_row_are_counted(open_chart):
+    page = open_chart({"z.kreport": ZERO_SUBTREE})
+    assert "3 listed rows have a count of 0 and no box." in zero_note(page)
+    page.evaluate("App.set({focusLine: 2})")  # genus
+    assert "3 listed rows have a count of 0 and no box." in zero_note(page)
+    assert "3 rows below it have a count of 0 and no box" in box(page, 2).locator("title").text_content()
+
+
+def test_zero_rows_below_a_numbered_rank_are_counted(open_chart):
+    page = open_chart({"z.kreport": ZERO_NUMBERED})
+    assert "3 listed rows have a count of 0 and no box." in zero_note(page)
+
+
+def test_deep_all_zero_report_counts_every_row(open_chart):
+    page = open_chart({"z.kreport": ZERO_DEEP})
+    assert "5 listed rows have a count of 0 and no box." in zero_note(page)
+    page.evaluate("App.set({focusLine: 2})")  # root
+    assert "3 listed rows have a count of 0 and no box." in zero_note(page)
+    page.evaluate("App.set({focusLine: null, columns: 1})")
+    assert "5 listed rows have a count of 0 and no box." in zero_note(page)
 
 
 def test_small_box_with_a_mismatch_carries_the_warning_class(open_chart):
@@ -334,7 +379,7 @@ def test_all_zero_report(open_chart):
     body = page.locator("body").inner_text()
     assert "NaN" not in body and "Infinity" not in body
     assert "Every count in this report is 0" in body
-    assert "2 listed rows are not drawn here because the count is 0" in body
+    assert "2 listed rows have a count of 0 and no box." in body
 
 
 def test_hostile_names_appear_as_text(open_chart):
