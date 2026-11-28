@@ -81,6 +81,11 @@ def test_one_row_per_report_row_with_the_report_values(open_chart):
 def test_bracken_unit_in_the_table_head(open_chart):
     page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
     assert page.locator("#rows thead").inner_text().count("count (Bracken estimate)") == 2
+    # The head text, sort mark included, is shown in full, not cut off.
+    for key in ("clade", "direct"):
+        page.evaluate(f"App.set({{sortKey: '{key}'}})")
+        for head in ("#head-clade", "#head-direct"):
+            assert page.locator(head).evaluate("b => b.scrollWidth <= b.clientWidth"), (key, head)
 
 
 def test_all_zero_report_shows_dashes(open_chart):
@@ -210,6 +215,8 @@ def test_highlight_keeps_the_warning_outline(open_chart):
     page.fill("#search", "10")
     assert box.get_attribute("data-match") == "true"
     assert box.evaluate(stroke) == warn
+    # The mark is painted before (under) the rect, so the outline is drawn over it.
+    assert box.evaluate("g => g.querySelector('.match-mark').nextElementSibling.tagName") == "rect"
     page.evaluate("App.set({selectedLine: 2})")
     assert "selected" in box.get_attribute("class")
     assert box.evaluate(stroke) == warn

@@ -44,13 +44,14 @@ code { font-size: 0.8rem; word-break: break-all; }
 #details { margin-top: 0.8rem; }
 #sample-table { margin-top: 1rem; }
 #rows-wrap { max-height: 28rem; overflow: auto; border: 1px solid var(--line); }
-#rows { width: 100%; min-width: 44rem; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
+#rows { width: 100%; min-width: 54rem; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
 #rows .c-line { width: 4.5rem; } #rows .c-rank { width: 4rem; } #rows .c-taxid { width: 6.5rem; }
 #rows .c-count { width: 11rem; } #rows .c-pct { width: 6.5rem; }
 #rows th { position: sticky; top: 0; background: var(--bg); text-align: left; border-bottom: 1px solid var(--line);
-  padding: 0.2rem 0.4rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  padding: 0.2rem 0.4rem; font-weight: 600; vertical-align: bottom; overflow-wrap: anywhere; }
+/* Heads wrap rather than cut off the unit or the sort mark. */
 #rows th button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;
-  text-decoration: underline dotted; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  text-decoration: underline dotted; text-align: left; max-width: 100%; }
 #rows th button::after { content: attr(data-mark); }
 /* Fixed row height: the table draws only the rows in view and spaces out the rest. */
 #rows tbody tr { height: 24px; }

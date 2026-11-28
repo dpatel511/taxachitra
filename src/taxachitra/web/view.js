@@ -198,6 +198,10 @@ var View = (function () {
     var title = svgEl("title", {});
     title.textContent = t[1];
     g.appendChild(title);
+    // Search mark: a bar at the left edge, painted under the rect so that the outline (warning,
+    // selection, focus) stays on top. A path, not a rect, so the box's rect rules do not apply.
+    if (match) g.appendChild(svgEl("path", { "class": "match-mark",
+                                             d: "M" + b.x + " " + b.y + "h4v" + b.h + "h-4z" }));
     g.appendChild(svgEl("rect", { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) }));
     if (b.h >= LINE + 2 && b.w >= 24) {
       var clip = svgEl("svg", { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) });
@@ -215,9 +219,6 @@ var View = (function () {
       g.appendChild(svgEl("path", { "class": "more-mark",
                                     d: "M" + cx + " " + (cy - 4) + "l5 4l-5 4z" }));
     }
-    // A path, not a rect, so that the box's rect rules (and its outline) do not apply to it.
-    if (match) g.appendChild(svgEl("path", { "class": "match-mark",
-                                             d: "M" + (b.x + 1) + " " + b.y + "h3v" + b.h + "h-3z" }));
     boxOf.set(g, b);
     return g;
   }
