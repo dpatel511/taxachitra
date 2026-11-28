@@ -58,6 +58,35 @@ var Export = (function () {
 
   function plural(n, one, many) { return View.num(n) + " " + (n === 1 ? one : many); }
 
+  // Warnings of the whole report by kind. Only clade mismatches have a mark in the chart, and
+  // only where the row, or the shown row that holds a hidden row's counts, has a drawn box
+  // (its own or a merged one): those boxes carry the warning outline.
+  function warningSentence(st, s, tree) {
+    var view = App.view(st.sampleIndex, st.mainOnly), boxed = View.facts().boxed;
+    var uneven = 0, marked = 0, pctCol = 0, other = 0;
+    s.warnings.forEach(function (w) {
+      if (w.code === "pct_mismatch") { pctCol++; return; }
+      if (w.code !== "clade_mismatch") { other++; return; }
+      uneven++;
+      var n = w.line === null ? null : tree.byLine[w.line];
+      while (n && !view.byLine[n.line]) n = n.parent;
+      if (n && boxed[n.line]) marked++;
+    });
+    var MARK = "marked by a dashed outline (and \"!\" where the label fits)", NOT = "on rows this figure does not draw";
+    var parts = [];
+    if (uneven) {
+      var head = View.num(uneven) + " where the report does not add up";
+      if (marked === uneven) parts.push(head + ", " + (uneven === 1 ? "" : "all ") + MARK);
+      else if (!marked) parts.push(head + ", " + NOT);
+      else parts.push(head + ": " + View.num(marked) + " " + MARK + ", " + View.num(uneven - marked) + " " + NOT);
+    }
+    if (pctCol) parts.push(plural(pctCol, "percentage-column mismatch", "percentage-column mismatches") +
+                           " (not marked in the chart)");
+    if (other) parts.push(plural(other, "other warning", "other warnings") + " (not marked in the chart)");
+    return "Warnings in the whole report: " + View.num(s.warnings.length) +
+      " (listed in the HTML chart this figure was exported from). " + parts.join("; ") + ".";
+  }
+
   function captionParagraphs(svg) {
     var st = App.state(), s = App.data.samples[st.sampleIndex], tree = App.tree(st.sampleIndex);
     var unit = View.units[App.data.format], facts = View.facts(), out = [];
@@ -77,7 +106,7 @@ var Export = (function () {
     var marked = svg.querySelectorAll("g[data-match]").length;
     if (marked) out.push("Search \u201c" + st.search.trim() + "\u201d: " +
                          plural(marked, "box marked by a bar at its left edge", "boxes marked by a bar at their left edge"));
-    if (s.warnings.length) out.push("Report warnings: " + View.num(s.warnings.length) + " (listed in the chart file; \"!\" and a dashed outline mark the boxes they concern)");
+    if (s.warnings.length) out.push(warningSentence(st, s, tree));
     if (facts.zeroRows) out.push(plural(facts.zeroRows, "listed row has", "listed rows have") + " a count of 0 and no box.");
     if (facts.uneven) out.push(View.uneven);
     return out;

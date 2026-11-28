@@ -4,6 +4,7 @@ Expected numbers are written by hand from the inputs.
 """
 
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -425,3 +426,71 @@ def test_reset_restores_the_state(open_chart):
     assert page.locator("#search").input_value() == ""
     assert page.evaluate("() => Array.from(document.querySelectorAll('#rows tbody tr[data-line]'))"
                          ".map(tr => Number(tr.dataset.line))") == [1, 2, 3, 4, 5]
+
+
+# Bracken: the hidden row H (R1) is exceeded by its child B by 2.
+HIDDEN_OVER = ("100.00\t10\t0\tR\t1\troot\n"
+               "30.00\t3\t0\tR1\t20\t  H\n"
+               "50.00\t5\t5\tS\t30\t    B\n")
+# Bracken: mid (line 3) is exceeded by its child by 2 and is about 20 px high in the chart.
+SHORT_OVER = ("100.00\t1000\t0\tR\t1\troot\n"
+              "96.00\t960\t960\tS\t10\t  big\n"
+              "4.00\t40\t0\tG\t20\t  mid\n"
+              "4.20\t42\t42\tS\t30\t    leaf\n")
+EXCEED = r"^children exceed (this clade|a hidden level) by [0-9,]+$"
+
+
+def box_lines(page, line):
+    """Label lines of a taxon box, each with its right edge and the box width."""
+    return page.evaluate(f"""() => {{
+        var g = document.querySelector('#icicle g[data-line="{line}"][data-kind="taxon"]');
+        var w = Number(g.querySelector('rect').getAttribute('width'));
+        return Array.from(g.querySelectorAll('text')).map(t => [t.textContent,
+            Number(t.getAttribute('x')) + t.getComputedTextLength(), w]);
+    }}""")
+
+
+def assert_exceed_lines_whole(page):
+    """Every 'children exceed' label on the page is whole and inside its box."""
+    texts = page.evaluate("""() => Array.from(document.querySelectorAll('#icicle g[data-kind] text')).map(t => {
+        var g = t.closest('g[data-kind]'), w = Number(g.querySelector('rect').getAttribute('width'));
+        return [t.textContent, Number(t.getAttribute('x')) + t.getComputedTextLength(), w];
+    })""")
+    for text, right, w in texts:
+        if "exceed" in text:
+            assert re.match(EXCEED, text), text
+            assert right <= w, (text, right, w)
+
+
+def test_children_exceed_is_shown_on_the_box(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.evaluate("App.set({columns: 3})")
+    assert "children exceed this clade by 2" in [t for t, _, _ in box_lines(page, 2)]
+    assert_exceed_lines_whole(page)
+
+
+def test_children_exceed_at_a_hidden_level_is_shown_on_the_box(open_chart):
+    page = open_chart({"b.kreport": HIDDEN_OVER}, fmt="bracken")
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.evaluate("App.set({mainOnly: true, columns: 3})")
+    assert "children exceed a hidden level by 2" in [t for t, _, _ in box_lines(page, 1)]
+    assert_exceed_lines_whole(page)
+
+
+def test_children_exceed_is_left_out_where_it_does_not_fit(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.evaluate("App.set({columns: 20})")  # 80 px wide
+    lines = [t for t, _, _ in box_lines(page, 2)]
+    assert lines and not any("exceed" in t for t in lines)
+    assert "warn" in box(page, 2).get_attribute("class")
+    page2 = open_chart({"s.kreport": SHORT_OVER}, fmt="bracken")
+    page2.set_viewport_size({"width": 1600, "height": 900})
+    page2.evaluate("App.set({columns: 3})")
+    h = page2.evaluate("""() => Number(document.querySelector('#icicle g[data-line="3"][data-kind="taxon"] rect')
+                          .getAttribute('height'))""")
+    assert 16 <= h < 3 * 14 + 4  # room for the name only
+    assert not any("exceed" in t for t, _, _ in box_lines(page2, 3))
+    assert "warn" in box(page2, 3).get_attribute("class")
+    assert_exceed_lines_whole(page2)

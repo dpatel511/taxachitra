@@ -146,7 +146,7 @@ def test_bracken_caption_states_warnings_zero_rows_and_mismatch(open_chart):
     _, body = download(page, "export-svg")
     cap = joined(body)
     assert "Total: 100 count (Bracken estimate)" in cap
-    assert "Report warnings: 2 (listed in the chart file; \"!\" and a dashed outline mark the boxes they concern)" in cap
+    assert warnings_sentence(2, "2 where the report does not add up, all " + MARKED) in cap
     assert "1 listed row has a count of 0 and no box." in cap
     assert ("Where the report does not add up, a box is drawn tall enough to hold its children; "
             "its labels keep the report's numbers.") in cap
@@ -156,6 +156,53 @@ def test_bracken_caption_states_warnings_zero_rows_and_mismatch(open_chart):
     root = ET.fromstring(body)
     pattern = next(root.iter(SVG_NS + "pattern"))
     assert all("fill: rgb" in r.get("style") for r in pattern.iter(SVG_NS + "rect"))
+
+
+MARKED = 'marked by a dashed outline (and "!" where the label fits)'
+# Kraken2: the root row's percentage column says 50.00 where 800 of 1,000 is 80%.
+PCT_WRONG = BASIC.replace("80.00\t800\t10\tR\t1\troot", "50.00\t800\t10\tR\t1\troot")
+# Kraken2: a top-level row that is neither U nor R.
+TOP_D = "100.00\t10\t10\tD\t2\tBacteria\n"
+# Bracken: tiny (line 3) is exceeded by its child by 2 and is merged into a small box.
+SMALL_OVER = ("100.00\t10000\t0\tR\t1\troot\n"
+              "99.90\t9990\t9990\tS\t10\t  big\n"
+              "0.10\t10\t0\tG\t20\t  tiny\n"
+              "0.12\t12\t12\tS\t30\t    tinier\n")
+# Bracken: root is short by 7, and the row H (R1), hidden under main ranks, is exceeded by its
+# child B by 2.
+HIDDEN_OVER = ("100.00\t10\t0\tR\t1\troot\n"
+               "30.00\t3\t0\tR1\t20\t  H\n"
+               "50.00\t5\t5\tS\t30\t    B\n")
+
+
+def warnings_sentence(n, parts):
+    return (f"Warnings in the whole report: {n} (listed in the HTML chart this figure was exported from). "
+            f"{parts}.")
+
+
+@pytest.mark.parametrize("report, fmt, setup, n, parts", [
+    (PCT_WRONG, "kraken2", "{}", 1, "1 percentage-column mismatch (not marked in the chart)"),
+    (TOP_D, "kraken2", "{}", 1, "1 other warning (not marked in the chart)"),
+    (MISMATCH, "bracken", "{focusLine: 4}", 2, "2 where the report does not add up, on rows this figure does not draw"),
+    (MISMATCH, "bracken", "{columns: 1}", 2,
+     "2 where the report does not add up: 1 " + MARKED + ", 1 on rows this figure does not draw"),
+    (SMALL_OVER, "bracken", "{}", 1, "1 where the report does not add up, " + MARKED),
+    (HIDDEN_OVER, "bracken", "{mainOnly: true}", 2, "2 where the report does not add up, all " + MARKED),
+    (HIDDEN_OVER, "bracken", "{mainOnly: true, columns: 1, focusLine: 1}", 2,
+     "2 where the report does not add up, all " + MARKED),
+    (HIDDEN_OVER, "bracken", "{columns: 1, focusLine: 1}", 2,
+     "2 where the report does not add up: 1 " + MARKED + ", 1 on rows this figure does not draw"),
+    (MISMATCH.replace("100.00\t100\t0\tR", "90.00\t100\t0\tR"), "bracken", "{}", 3,
+     "2 where the report does not add up, all " + MARKED + "; 1 percentage-column mismatch (not marked in the chart)"),
+], ids=["pct", "top-level", "zoomed-away", "beyond-columns", "merged", "hidden", "hidden-last-column",
+                        "hidden-row-beyond-columns", "mixed"])
+def test_caption_states_only_the_marks_the_figure_has(open_chart, report, fmt, setup, n, parts):
+    page = open_chart({"r.kreport": report}, fmt=fmt)
+    page.evaluate(f"App.set({setup})")
+    cap = joined(page.evaluate("Export.svg()").encode("utf-8"))
+    assert warnings_sentence(n, parts) in cap
+    if MARKED not in parts:
+        assert "dashed" not in cap and '"!"' not in cap
 
 
 def test_names_xml_cannot_hold_are_replaced_and_markup_stays_text(open_chart):

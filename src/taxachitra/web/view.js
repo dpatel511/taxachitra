@@ -19,7 +19,8 @@ var View = (function () {
   var drawn = [];             // layout boxes in drawing order
   // What the last drawn icicle states in its note: rows of count 0 without a box, and whether
   // the does-not-add-up sentence is shown. The figure export repeats both in its caption.
-  var facts = { zeroRows: 0, uneven: false };
+  // boxed: the shown rows that have a drawn box of their own or are in a drawn merged box.
+  var facts = { zeroRows: 0, uneven: false, boxed: {} };
   var UNEVEN = "Where the report does not add up, a box is drawn tall enough to hold its children; " +
     "its labels keep the report's numbers.";
 
@@ -187,6 +188,18 @@ var View = (function () {
     return [mark + label, label + " " + u + "\n" + why, null];
   }
 
+  // Visible lines for a box whose children exceed it, here or at a hidden level.
+  function exceedLines(v) {
+    var out = [];
+    if (v.over) out.push("children exceed this clade by " + num(v.over));
+    if (v.hiddenOver) out.push("children exceed a hidden level by " + num(v.hiddenOver));
+    return out;
+  }
+
+  // Measured width of a line in the bold label font (boxes with these lines carry the warning style).
+  var measure = document.createElement("canvas").getContext("2d");
+  function textWidth(text) { return measure.measureText(text).width; }
+
   function fit(text, w) {
     var max = Math.floor((w - 8) / FONT_W);
     if (max < 2) return "";
@@ -218,13 +231,24 @@ var View = (function () {
     g.appendChild(svgEl("rect", { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) }));
     if (b.h >= LINE + 2 && b.w >= 24) {
       var clip = svgEl("svg", { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) });
-      var lines = [t[0]];
+      var lines = [t[0]], room = b.w - (b.more ? 10 : 0);
       if (t[2] && b.h >= 2 * LINE + 4) lines.push(t[2]);
       lines.forEach(function (text, i) {
         var e = svgEl("text", { x: "4", y: String(12 + i * LINE) });
-        e.textContent = fit(text, b.w - (b.more ? 10 : 0));
+        e.textContent = fit(text, room);
         clip.appendChild(e);
       });
+      // Mismatch lines carry a number, so they are shown whole or not at all.
+      if (lines.length === 2) {
+        exceedLines(v).forEach(function (text) {
+          var i = lines.length;
+          if (b.h < (i + 1) * LINE + 4 || 4 + textWidth(text) + 4 > room) return;
+          lines.push(text);
+          var e = svgEl("text", { x: "4", y: String(12 + i * LINE) });
+          e.textContent = text;
+          clip.appendChild(e);
+        });
+      }
       g.appendChild(clip);
     }
     if (b.more && b.h >= 10) {
@@ -284,11 +308,14 @@ var View = (function () {
     if (focus) notDrawn = zeroUnder[focus.line];
     else view.roots.forEach(function (r) { notDrawn += zeroUnder[r.line] + (r.size === 0 ? 1 : 0); });
     drawn = [];
+    measure.font = "600 12px " + getComputedStyle(svg).fontFamily;
     var query = state.search.trim();
-    var frag = document.createDocumentFragment();
+    var frag = document.createDocumentFragment(), boxed = {};
     boxes.forEach(function (b) {
       if (!(b.h > 0)) return;
       drawn.push(b);
+      if (b.kind === "taxon") boxed[b.line] = true;
+      else if (b.kind === "small") b.lines.forEach(function (l) { boxed[l] = true; });
       frag.appendChild(drawBox(b, view.byLine[b.line], tree, s.total, state.selectedLine, zeroUnder, query));
     });
     svg.appendChild(frag);
@@ -302,7 +329,7 @@ var View = (function () {
         (uneven ? " " + UNEVEN : "") +
         zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes.";
     byId("icicle-note").textContent = note;
-    facts = { zeroRows: notDrawn, uneven: plain && uneven };
+    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed };
     if (keep) {
       var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
               svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');
@@ -398,5 +425,5 @@ var View = (function () {
   }
 
   return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN,
-           facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven }; } };
+           facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed }; } };
 })();
