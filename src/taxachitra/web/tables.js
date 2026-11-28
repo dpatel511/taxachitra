@@ -171,13 +171,6 @@ var Tables = (function () {
     for (i = 0; i < trs.length; i++) trs[i].setAttribute("tabindex", trs[i] === pick ? "0" : "-1");
   }
 
-  var drawing = false;
-
-  // Called when focus leaves the rows: the tab stop moves to a row in view.
-  function left() {
-    if (!drawing) setTabRow();
-  }
-
   // Called when a table row receives DOM focus.
   function focused(tr) {
     shown.current = Number(tr.getAttribute("data-line"));
@@ -196,12 +189,11 @@ var Tables = (function () {
     frag.appendChild(spacer(from * ROW_H));
     for (var i = from; i < to; i++) frag.appendChild(rowEl(rows[i], shown.total, shown.selected));
     frag.appendChild(spacer((rows.length - to) * ROW_H));
-    // Removing a focused row fires focusout; its handler must not read layout while the body
-    // is half empty, which would clamp the scroll position.
-    drawing = true;
-    while (body.firstChild) body.removeChild(body.firstChild);
-    body.appendChild(frag);
-    drawing = false;
+    // The rows are replaced in one call. Removed one child at a time, the body is half empty
+    // when the focused row goes; the browser lays it out then (focus fix-up) and clamps the
+    // scroll position, to 0 near the end of the table. Replaced in one call, the focusout that
+    // the removal fires already sees the new rows.
+    body.replaceChildren(frag);
     shown.from = from;
     if (keep !== null) {
       var tr = body.querySelector('tr[data-line="' + keep + '"]');
@@ -254,5 +246,5 @@ var Tables = (function () {
   }
 
   return { renderSample: renderSample, matches: matches, test: test, drawWindow: drawWindow, step: step,
-           focused: focused, left: left, nextSort: nextSort, keys: KEYS };
+           focused: focused, left: setTabRow, nextSort: nextSort, keys: KEYS };
 })();

@@ -377,6 +377,64 @@ def test_tab_reaches_the_selected_row_when_it_is_in_view(open_chart):
     assert page.evaluate("Number(document.activeElement.dataset.line)") == 30
 
 
+def wrap_top(page):
+    return page.evaluate("document.getElementById('rows-wrap').scrollTop")
+
+
+def focused_line(page):
+    return page.evaluate("document.activeElement.tagName === 'TR' ? Number(document.activeElement.dataset.line) : null")
+
+
+def press(page, key):
+    page.keyboard.press(key)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+
+@pytest.mark.parametrize("n", [40, 100000])
+def test_a_focused_row_near_the_end_keeps_the_table_in_place(open_chart, n):
+    page = open_chart({"big.kreport": many_rows(n)})
+    page.locator("#rows-wrap").scroll_into_view_if_needed()
+    scroll_table(page, 10 ** 9)
+    end = wrap_top(page)
+    assert end > 0
+    row = n - 10
+    page.click(f'#rows tr[data-line="{row}"]')
+    assert (focused_line(page), wrap_top(page)) == (row, end)
+    for key in ("Enter", " "):
+        press(page, key)
+        assert (focused_line(page), wrap_top(page)) == (row, end), key
+    press(page, "ArrowUp")
+    assert (focused_line(page), wrap_top(page)) == (row - 1, end)
+    page.set_viewport_size({"width": 1100, "height": 700})
+    press(page, "Shift")
+    assert (focused_line(page), wrap_top(page)) == (row - 1, end)
+    box = page.locator("#rows-wrap").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, -120)
+    for _ in range(40):  # wait for the smooth scroll to settle
+        before = wrap_top(page)
+        page.wait_for_timeout(50)
+        if before < end and wrap_top(page) == before:
+            break
+    assert end - 300 < wrap_top(page) < end
+    assert focused_line(page) == row - 1
+
+
+@pytest.mark.parametrize("n", [40, 2000, 100000])
+def test_arrow_down_reaches_the_last_row(open_chart, n):
+    page = open_chart({"big.kreport": many_rows(n)})
+    start = max(1, n - 40)
+    page.evaluate("App.set({})")
+    page.evaluate(f"""async () => {{ var w = document.getElementById('rows-wrap');
+        w.scrollTop = Math.max(0, w.scrollHeight - w.clientHeight - 41 * 24);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }}""")
+    page.locator(f'#rows tr[data-line="{start}"]').focus()
+    for i in range(start, n):
+        press(page, "ArrowDown")
+        assert focused_line(page) == i + 1
+    assert n in visible_rows(page)
+
+
 def test_exactly_one_row_is_reachable_with_tab(open_chart):
     page = open_chart({"a.kreport": many_rows(2000), "b.kreport": BASIC})
     assert tab_rows(page) == [1]
