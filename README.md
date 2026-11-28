@@ -112,11 +112,11 @@ Measured 2026-11-28 with `tests/measure_chart.py` on synthetic Kraken2 reports (
 | Writing, inside `main()` | 0.991 s (0.926-1.04) | 2.22 s (1.96-4.67) |
 | Writing, whole process, including Python start-up | 1.29 s (1.21-1.32) | 2.68 s (2.33-5.34) |
 | Writer peak working set | 99.3 MiB (96.9-100) | 201 MiB (199-202) |
-| First chart in Chromium | 0.267 s (0.218-1.24) | 0.287 s (0.253-1.43) |
+| First chart in Chromium (until the first box exists) | 0.267 s (0.218-1.24) | 0.287 s (0.253-1.43) |
 | Zoom | 27.5 ms (24.6-29.5) | 27.3 ms (21.2-32.4) |
 | Opening the cross-sample tab | - | 222 ms (194-231) |
 
-The slowest value of each browser timing, and of the 50-sample write, was the first run. The same script with `--writer-only` under WSL 2 (Ubuntu 24.04.1, Python 3.12.3) on the same machine gave medians of 0.803 s inside `main()` and 94.2 MiB (`ru_maxrss`) for one sample, 1.95 s and 198 MiB for 50 samples. These numbers say nothing about other machines or browsers.
+Zoom and the cross-sample tab are timed until the next frame after the click. The first run was the slowest for the first chart (1.24 s and 1.43 s) and for the 50-sample write; later runs were close to the median. The same script with `--writer-only` under WSL 2 (Ubuntu 24.04.1, Python 3.12.3) on the same machine gave medians of 0.803 s inside `main()` and 94.2 MiB (`ru_maxrss`) for one sample, 1.95 s and 198 MiB for 50 samples. These numbers say nothing about other machines or browsers.
 
 ## Not supported
 
@@ -139,7 +139,7 @@ python3 -m playwright install --only-shell chromium
 python3 -m pytest
 ```
 
-The headless shell is a download of about 130 MB.
+For Playwright 1.65.2 on Windows, the headless shell was a download of about 130 MB.
 
 ## Background
 

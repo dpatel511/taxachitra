@@ -11,12 +11,14 @@ Options: --runs N (default 5), --case single|multi|all (default all), --writer-o
 Inputs are synthetic Kraken2 reports written to a temporary directory and removed
 afterwards. Each report is an unclassified row plus a complete tree with branching 5 in
 heap order (row k's parent is row (k-1)//5), written depth first; rank codes R, D, P, C, O,
-F, G, S, S1 by depth. Every row has a direct count from 1 to 1000; clade counts are summed
-from them and percentages are printed to two decimals, so `check` finds no problem.
+F, G, S, S1 by depth. Every tree row has a direct count from 1 to 1000 and the unclassified
+row 1000 x (sample index + 1); clade counts are summed from them and percentages are printed
+to two decimals, so `check` finds no problem.
 
 - single: 1 sample of 100,000 rows (depth 0 to 8 below root).
-- multi: 50 samples of 5,000 rows each, the same taxids and names in every sample (5,000
-  distinct taxids in all, none flagged); direct counts differ between samples.
+- multi: 50 samples of 5,000 rows each (depth 0 to 6 below root), the same taxids and names
+  in every sample (5,000 distinct taxids in all, none flagged); direct counts differ between
+  samples.
 
 What is measured (each repeated --runs times; median and range printed):
 
