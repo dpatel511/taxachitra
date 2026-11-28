@@ -26,11 +26,13 @@ What is measured (each repeated --runs times; median and range printed):
 - write: wall time of a child process running `taxachitra chart` (`main()` inside it,
   timed with perf_counter), and the wall time of the whole child including Python start-up.
 - peak memory: of that child process, read by the child itself at the end. Windows: peak
-  working set (GetProcessMemoryInfo). Linux: ru_maxrss of the process. It includes the
-  interpreter's own baseline.
-- first chart: a new Chromium page per run; from page.goto until the first icicle box
-  exists (the page draws during load, so this includes reading and parsing the file).
-  Measured from Python, so it includes the driver's round trips.
+  working set (GetProcessMemoryInfo). Linux: VmHWM from /proc/self/status, the peak resident
+  set of the process's own address space; ru_maxrss is not used, because a child's value can
+  include its parent's earlier peak. It includes the interpreter's own baseline.
+- first chart: a new Chromium page per run; the clock starts before page.goto and stops when
+  page.goto has returned (the load event; the page reads its data and draws the chart during
+  load) and one further driver round trip has confirmed that an icicle box exists. Measured
+  from Python, so it includes the driver's round trips.
 - zoom: in the page, from dispatching a click on the box of the root's first child until a
   timer after the next animation frame; then the focus is checked.
 - cross tab (multi only): the same, for a click on the "All samples" tab.
@@ -82,8 +84,9 @@ if sys.platform == "win32":
         raise OSError("GetProcessMemoryInfo failed")
     peak, measure = c.PeakWorkingSetSize, "peak working set"
 else:
-    import resource
-    peak, measure = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024, "ru_maxrss"
+    with open("/proc/self/status") as f:
+        kib = next(int(s.split()[1]) for s in f if s.startswith("VmHWM:"))
+    peak, measure = kib * 1024, "VmHWM"
 print(json.dumps({"status": status, "seconds": seconds, "peak_bytes": peak, "measure": measure}))
 """
 
@@ -198,7 +201,8 @@ def measure_page(name: str, out: Path, totals: list[tuple[int, int]], runs: int)
                 sys.exit(f"page errors: {errors}")
             page.close()
         browser.close()
-    print(f"[{name}] first chart: {summary(first, 1, ' s')}")
+    print(f"[{name}] first chart (page load with first render, plus one driver round trip): "
+          f"{summary(first, 1, ' s')}")
     print(f"[{name}] zoom: {summary(zoom, 1000, ' ms')}")
     if cross:
         print(f"[{name}] cross tab: {summary(cross, 1000, ' ms')}")
