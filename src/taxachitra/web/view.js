@@ -10,19 +10,24 @@ var View = (function () {
   var PALETTE = ["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#CC79A7"];
   var UNCLASSIFIED = "#999999", NEUTRAL = "#B8B8B8", SMALL = "#8C8C8C";
   var REMAINDER = { "direct": 1, "hidden-direct": 1, "unaccounted": 1, "hidden-unaccounted": 1 };
-  var LINE = 14, FONT_W = 6.8;  // label line height and estimated glyph width, in px
+  var LINE = 14;  // label line height, in px
 
   var svg = document.getElementById("icicle");
   var NS = svg.namespaceURI;  // the inline <svg> already carries the SVG namespace
   var colourCache = new WeakMap();
   var boxOf = new WeakMap();  // drawn <g> -> layout box
   var drawn = [];             // layout boxes in drawing order
-  // What the last drawn icicle states in its note: rows of count 0 without a box, and whether
-  // the does-not-add-up sentence is shown. The figure export repeats both in its caption.
+  // What the last drawn icicle states in its note: rows of count 0 without a box, whether the
+  // does-not-add-up sentence is shown, what the box heights stand for (height) and a sentence
+  // shown before it (lead). The figure export repeats them in its caption.
   // boxed: the shown rows that have a drawn box of their own or are in a drawn merged box.
-  var facts = { zeroRows: 0, uneven: false, boxed: {} };
-  var UNEVEN = "Where the report does not add up, a box is drawn tall enough to hold its children; " +
-    "its labels keep the report's numbers.";
+  var facts = { zeroRows: 0, uneven: false, boxed: {}, height: "", lead: "" };
+  var UNEVEN = "Where the report does not add up, a box is drawn tall enough to hold its direct count " +
+    "and its children; its labels keep the report's numbers.";
+  var HEIGHT = "Box height: clade count.";
+  var ALL_ZERO = "Every count in this report is 0; the boxes have no height.";
+  var FOCUS_ZERO = "The focused row and every row below it have a count of 0.";
+  var TOTAL_ZERO = "The report total (the sum of the top-level rows) is 0, so no percentage is computed.";
 
   function byId(id) { return document.getElementById(id); }
 
@@ -132,10 +137,14 @@ var View = (function () {
 
   // ---- icicle -------------------------------------------------------------
 
+  // The excess n of direct + children over a clade count. It is called "children exceed" only
+  // when no row summed into n has a direct count.
+  function exceed(withDirect, what, n) {
+    return (withDirect ? "direct + children exceed " : "children exceed ") + what + " by " + num(n);
+  }
+
   function mismatchLines(v) {
-    var out = [];
-    if (v.over) out.push("children exceed this clade by " + num(v.over));
-    if (v.hiddenOver) out.push("children exceed a hidden level by " + num(v.hiddenOver));
+    var out = exceedLines(v);
     if (v.unaccounted) out.push("unaccounted: " + num(v.unaccounted));
     if (v.hiddenUnaccounted) out.push("unaccounted at hidden levels: " + num(v.hiddenUnaccounted));
     return out;
@@ -167,7 +176,7 @@ var View = (function () {
       s.push("report lines: " + shown + (b.lines.length > 20 ? " and " + (b.lines.length - 20) + " more" : ""));
       if (b.over || b.unaccounted) {
         var m = [];
-        if (b.over) m.push("children exceed their clade by " + num(b.over));
+        if (b.over) m.push(exceed(b.overDirect, "their clade", b.over));
         if (b.unaccounted) m.push("unaccounted: " + num(b.unaccounted));
         s.push("in these merged rows themselves" +
           (b.atHidden ? ", and in rows at hidden levels folded into them (not other rows further below): "
@@ -188,22 +197,33 @@ var View = (function () {
     return [mark + label, label + " " + u + "\n" + why, null];
   }
 
-  // Visible lines for a box whose children exceed it, here or at a hidden level.
+  // Lines for a box whose direct count and children exceed it, here or at a hidden level.
   function exceedLines(v) {
     var out = [];
-    if (v.over) out.push("children exceed this clade by " + num(v.over));
-    if (v.hiddenOver) out.push("children exceed a hidden level by " + num(v.hiddenOver));
+    if (v.over) out.push(exceed(v.overDirect, "this clade", v.over));
+    if (v.hiddenOver) out.push(exceed(v.hiddenOverDirect, "a hidden level", v.hiddenOver));
     return out;
   }
 
-  // Measured width of a line in the bold label font (boxes with these lines carry the warning style).
+  // Measured width of a line in the label font, normal or bold (the warning style); the fonts
+  // are set from the chart's font family on each render.
   var measure = document.createElement("canvas").getContext("2d");
-  function textWidth(text) { return measure.measureText(text).width; }
+  var measureBold = document.createElement("canvas").getContext("2d");
+  function textWidth(text, bold) { return (bold ? measureBold : measure).measureText(text).width; }
 
-  function fit(text, w) {
-    var max = Math.floor((w - 8) / FONT_W);
-    if (max < 2) return "";
-    return text.length <= max ? text : text.slice(0, max - 1) + "…";
+  // A label line in a box of width room, with 4 px on each side: whole if it fits. Otherwise a
+  // name (shorten) is cut and ends with "…" inside the box, and any other line, which carries a
+  // number, is left out (""). The cut is found by a binary search on the length.
+  function fit(text, room, bold, shorten) {
+    var max = room - 8;
+    if (textWidth(text, bold) <= max) return text;
+    if (!shorten) return "";
+    var chars = Array.from(text), lo = 0, hi = chars.length - 1;
+    while (lo < hi) {
+      var mid = (lo + hi + 1) >> 1;
+      if (textWidth(chars.slice(0, mid).join("") + "…", bold) <= max) lo = mid; else hi = mid - 1;
+    }
+    return lo ? chars.slice(0, lo).join("") + "…" : "";
   }
 
   function drawBox(b, v, tree, total, selected, zeroUnder, query) {
@@ -233,16 +253,19 @@ var View = (function () {
       var clip = svgEl("svg", { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) });
       var lines = [t[0]], room = b.w - (b.more ? 10 : 0);
       if (t[2] && b.h >= 2 * LINE + 4) lines.push(t[2]);
+      // Only a taxon's name may be shortened; the other lines carry a number.
       lines.forEach(function (text, i) {
+        var shown = fit(text, room, warn, i === 0 && kind === "taxon");
+        if (!shown) return;
         var e = svgEl("text", { x: "4", y: String(12 + i * LINE) });
-        e.textContent = fit(text, room);
+        e.textContent = shown;
         clip.appendChild(e);
       });
-      // Mismatch lines carry a number, so they are shown whole or not at all.
+      // Mismatch lines (bold: their boxes carry the warning style) are shown whole or not at all.
       if (lines.length === 2) {
         exceedLines(v).forEach(function (text) {
           var i = lines.length;
-          if (b.h < (i + 1) * LINE + 4 || 4 + textWidth(text) + 4 > room) return;
+          if (b.h < (i + 1) * LINE + 4 || !fit(text, room, true, false)) return;
           lines.push(text);
           var e = svgEl("text", { x: "4", y: String(12 + i * LINE) });
           e.textContent = text;
@@ -308,7 +331,9 @@ var View = (function () {
     if (focus) notDrawn = zeroUnder[focus.line];
     else view.roots.forEach(function (r) { notDrawn += zeroUnder[r.line] + (r.size === 0 ? 1 : 0); });
     drawn = [];
-    measure.font = "600 12px " + getComputedStyle(svg).fontFamily;
+    var family = getComputedStyle(svg).fontFamily;
+    measure.font = "12px " + family;
+    measureBold.font = "600 12px " + family;
     var query = state.search.trim();
     var frag = document.createDocumentFragment(), boxed = {};
     boxes.forEach(function (b) {
@@ -322,14 +347,20 @@ var View = (function () {
     var uneven = s.warnings.some(function (w) { return w.code === "clade_mismatch"; });
     var zeroText = notDrawn ? " " + notDrawn + (notDrawn === 1 ? " listed row has" : " listed rows have") +
       " a count of 0 and no box." : "";
-    var note, plain = s.total !== 0 && !(focus && focus.size === 0);
-    if (s.total === 0) note = "Every count in this report is 0; the boxes have no height." + zeroText;
-    else if (!plain) note = "The focused row and every row below it have a count of 0." + zeroText;
-    else note = "Box height: clade count. Unit: " + unit() + "." +
-        (uneven ? " " + UNEVEN : "") +
-        zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes.";
+    // Drawn sizes, not the total, tell whether boxes have height: in a Bracken report a total of 0
+    // can still have rows whose direct count is above 0. A focused box is drawn at full height.
+    var shownSize = 0;
+    if (focus) shownSize = focus.size;
+    else view.roots.forEach(function (r) { shownSize += r.size; });
+    var height = HEIGHT, lead = "", plain = shownSize > 0;
+    if (!plain) height = focus ? FOCUS_ZERO : ALL_ZERO;
+    else if (s.total === 0) lead = TOTAL_ZERO;
+    var note = plain
+      ? (lead ? lead + " " : "") + height + " Unit: " + unit() + "." + (uneven ? " " + UNEVEN : "") +
+        zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
+      : height + zeroText;
     byId("icicle-note").textContent = note;
-    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed };
+    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, height: height, lead: lead };
     if (keep) {
       var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
               svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');
@@ -395,7 +426,8 @@ var View = (function () {
         (view.byLine[n.parent.line] ? ")" : ", at a hidden level)")
       : "- (top-level row)");
     var v = view.byLine[n.line];
-    var notes = v ? mismatchLines(v) : mismatchLines({ over: Math.max(-n.delta, 0), unaccounted: Math.max(n.delta, 0) });
+    var notes = v ? mismatchLines(v) : mismatchLines({ over: Math.max(-n.delta, 0), overDirect: n.delta < 0 && n.direct > 0,
+                                                       unaccounted: Math.max(n.delta, 0) });
     if (v && v.hiddenDirect) notes.unshift("at hidden levels: " + num(v.hiddenDirect) + " " + u);
     if (!v) {
       var up = n.parent;
@@ -425,5 +457,6 @@ var View = (function () {
   }
 
   return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN,
-           facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed }; } };
+           facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed,
+                                         height: facts.height, lead: facts.lead }; } };
 })();

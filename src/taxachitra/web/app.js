@@ -85,6 +85,8 @@ var App = (function () {
     next.crossSort = Tables.crossKey(next.crossSort) ? String(next.crossSort) : state.crossSort;
     next.crossDesc = !!next.crossDesc;
     next.crossDirect = !!next.crossDirect;
+    // A sort on a direct-count column that is no longer shown falls back to that sample's clade column.
+    if (!next.crossDirect && next.crossSort.indexOf("direct:") === 0) next.crossSort = "clade:" + next.crossSort.slice(7);
     next.focusLine = lineValue(next.focusLine);
     next.selectedLine = lineValue(next.selectedLine);
     // A focus on a row at a hidden level moves to its nearest shown ancestor; a line the

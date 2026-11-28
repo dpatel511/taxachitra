@@ -126,6 +126,21 @@ def test_direct_counts_appear_on_request(open_chart):
     assert "direct count" in page.locator('#cross th[data-sample="0"][data-col="direct"]').text_content()
 
 
+def test_hiding_direct_counts_moves_a_direct_sort_to_the_clade_column(open_chart):
+    page = open_chart(TWO)
+    show_cross(page)
+    page.locator("#cross-direct").set_checked(True, timeout=T)
+    page.click('#cross thead button[data-sort="direct:0"]', timeout=T)
+    assert (state(page)["crossSort"], state(page)["crossDesc"]) == ("direct:0", True)
+    assert cross_taxids(page) == [562, 2, 0, 1, 99, 1239]  # s1 direct counts 5, 3, 2, 0, 0; not listed last
+    page.locator("#cross-direct").set_checked(False, timeout=T)
+    assert (state(page)["crossSort"], state(page)["crossDesc"]) == ("clade:0", True)
+    assert cross_taxids(page) == [1, 2, 562, 0, 99, 1239]  # s1 clade counts 8, 8, 5, 2, 0; not listed last
+    head = page.locator('#cross thead button[data-sort="clade:0"]')
+    assert head.get_attribute("data-mark") == " ▼"
+    assert head.evaluate("b => b.parentNode.getAttribute('aria-sort')") == "descending"
+
+
 def test_no_difference_ratio_or_normalised_column(open_chart):
     page = open_chart(TWO)
     show_cross(page)

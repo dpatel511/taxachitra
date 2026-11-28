@@ -100,8 +100,8 @@ var Export = (function () {
     var st = App.state(), s = App.data.samples[st.sampleIndex], tree = App.tree(st.sampleIndex);
     var unit = View.units[App.data.format], facts = View.facts(), out = [];
     out.push("Sample: " + s.name);
-    out.push("Total: " + View.num(s.total) + " " + unit + ". Box height: clade count. " +
-             "Percentages are of the report total (clade count over the sum of the top-level rows).");
+    out.push("Total: " + View.num(s.total) + " " + unit + ". " + facts.height + (facts.lead ? " " + facts.lead : "") +
+             " Percentages are of the report total (clade count over the sum of the top-level rows).");
     var f = st.focusLine === null ? null : tree.byLine[st.focusLine];
     out.push("Focus: " + (f ? f.name + " (rank " + f.rank + ", taxid " + f.taxid + ", line " + f.line + ")"
                             : "all rows (top level)"));

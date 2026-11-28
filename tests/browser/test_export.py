@@ -148,7 +148,7 @@ def test_bracken_caption_states_warnings_zero_rows_and_mismatch(open_chart):
     assert "Total: 100 count (Bracken estimate)" in cap
     assert warnings_sentence(2, "2 where the report does not add up, all " + MARKED) in cap
     assert "1 listed row has a count of 0 and no box." in cap
-    assert ("Where the report does not add up, a box is drawn tall enough to hold its children; "
+    assert ("Where the report does not add up, a box is drawn tall enough to hold its direct count and its children; "
             "its labels keep the report's numbers.") in cap
     text = body.decode("utf-8")
     assert set(re.findall(r"url\([^)]*\)", text)) == {"url(#hatch)"}
@@ -282,6 +282,72 @@ def test_labels_stay_inside_their_boxes_in_another_font(open_chart, browser, tmp
     assert len(out) > 10
     for text, right, width in out:
         assert right <= width + 0.5, (family, text, right, width)
+
+
+# Kraken2, total 7,509: root's count line is "7,509 (100.00%)", A's "3,265 (43.48%)", and root has
+# a direct area "direct: 4,244". A's name is long enough to be shortened.
+WIDE_NAME = "Escherichia coli with a long name"
+WIDE = ("100.00\t7509\t4244\tR\t1\troot\n"
+        f"43.48\t3265\t3265\tS\t562\t  {WIDE_NAME}\n")
+WIDE_FULL = {1: ("root", "7,509 (100.00%)"), 2: (WIDE_NAME, "3,265 (43.48%)")}
+
+# Every label line in the chart: [line, kind, index in its box, text, right edge, box width].
+LABELS = """() => Array.from(document.querySelectorAll('g[data-kind] text')).map(t => {
+    var g = t.closest('g[data-kind]'), clip = t.closest('svg:not(:root):not(#icicle)');
+    var texts = Array.from(g.querySelectorAll('text'));
+    return [Number(g.getAttribute('data-line')), g.getAttribute('data-kind'), texts.indexOf(t), t.textContent,
+            Number(t.getAttribute('x')) + t.getBBox().width, Number(clip.getAttribute('width'))];
+})"""
+
+
+def assert_labels_whole(labels):
+    """Names may be shortened with an ellipsis; a line with a number is whole. Every line ends inside its box."""
+    for line, kind, i, text, right, width in labels:
+        assert right <= width, (text, right, width)
+        if kind != "taxon":
+            assert (line, kind, text) in ((1, "direct", "direct: 4,244"), (2, "direct", "direct: 3,265")), text
+        elif i == 0:
+            name = WIDE_FULL[line][0]
+            assert text == name or (text.endswith("…") and name.startswith(text[:-1]) and len(text) > 1), text
+        else:
+            assert (i, text) == (1, WIDE_FULL[line][1]), text
+
+
+@pytest.mark.parametrize("family", ["Verdana", "Courier New"])
+def test_count_lines_are_whole_or_absent_in_a_wider_font(open_chart, browser, tmp_path, family):
+    page = open_chart({"wide.kreport": WIDE})
+    page.set_viewport_size({"width": 1600, "height": 800})
+    length = "() => document.querySelector('#icicle g[data-line=\"2\"] text').getComputedTextLength()"
+    page.evaluate("App.set({columns: 3})")
+    before = page.evaluate(length)
+    page.evaluate(f"document.getElementById('icicle').style.fontFamily = {family!r}")
+    page.evaluate("App.set({})")
+    assert page.evaluate(length) > before * 1.05  # the font did change
+    seen, without_count = set(), 0
+    for columns in range(5, 21):
+        for width in range(1100, 1601, 25):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.evaluate(f"App.set({{columns: {columns}}})")
+            labels = page.evaluate(LABELS)
+            assert_labels_whole(labels)
+            seen.update((line, i, t.endswith("…")) for line, kind, i, t, _, _ in labels if kind == "taxon")
+            without_count += not any(line == 2 and i == 1 for line, kind, i, _, _, _ in labels)
+    # The sweep covered A's box with and without room for its count line and its whole name.
+    assert {(2, 1, False), (2, 0, True), (2, 0, False)} <= seen, seen
+    assert without_count > 0
+    # In the exported figure, drawn in yet another font, the same lines stay whole and inside.
+    page.set_viewport_size({"width": 1300, "height": 800})
+    page.evaluate("App.set({columns: 11})")
+    f = tmp_path / "figure.svg"
+    f.write_bytes(page.evaluate("Export.svg()").encode("utf-8"))
+    doc = browser.new_page()
+    try:
+        doc.goto(f.as_uri())
+        doc.evaluate("document.querySelectorAll('text').forEach(t => { t.style.fontFamily = 'Courier New, monospace';"
+                     " t.style.fontSize = '13px'; })")
+        assert_labels_whole(doc.evaluate(LABELS))
+    finally:
+        doc.close()
 
 
 # ---- PNG ------------------------------------------------------------------

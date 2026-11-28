@@ -76,7 +76,8 @@ var Tables = (function () {
       // The rows are replaced in one call. Removed one child at a time, the body is half empty
       // when the focused row goes; the browser lays it out then (focus fix-up) and clamps the
       // scroll position, to 0 near the end of the table. Replaced in one call, the focusout that
-      // the removal fires already sees the new rows.
+      // the removal fires runs while the old rows are all still in place, so the layout it forces
+      // does not clamp the scroll position.
       body.replaceChildren(frag);
       w.from = from;
       if (keep !== null) {

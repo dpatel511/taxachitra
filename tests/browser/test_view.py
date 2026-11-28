@@ -445,7 +445,7 @@ SHORT_OVER = ("100.00\t1000\t0\tR\t1\troot\n"
               "96.00\t960\t960\tS\t10\t  big\n"
               "4.00\t40\t0\tG\t20\t  mid\n"
               "4.20\t42\t42\tS\t30\t    leaf\n")
-EXCEED = r"^children exceed (this clade|a hidden level) by [0-9,]+$"
+EXCEED = r"^(direct \+ )?children exceed (this clade|a hidden level) by [0-9,]+$"
 
 
 def box_lines(page, line):
@@ -502,3 +502,113 @@ def test_children_exceed_is_left_out_where_it_does_not_fit(open_chart):
     assert not any("exceed" in t for t, _, _ in box_lines(page2, 3))
     assert "warn" in box(page2, 3).get_attribute("class")
     assert_exceed_lines_whole(page2)
+
+
+# ---- what "children exceed" counts ------------------------------------------
+
+# Bracken: A (line 2) has clade 0, direct 5 and a child of 3, so direct + children exceed it by 8.
+DIRECT_OVER = ("100.00\t20\t0\tR\t1\troot\n"
+               "0.00\t0\t5\tG\t10\t  A\n"
+               "15.00\t3\t3\tS\t11\t    B\n"
+               "100.00\t20\t20\tG\t20\t  C\n")
+# Bracken: the hidden row H (R1) has direct 1 and a child of 5 under a clade of 3: over by 3.
+HIDDEN_DIRECT_OVER = ("100.00\t10\t0\tR\t1\troot\n"
+                      "30.00\t3\t1\tR1\t20\t  H\n"
+                      "50.00\t5\t5\tS\t30\t    B\n")
+# Bracken: tiny (direct 4, child 12, clade 10) is merged into a small box; over by 6.
+SMALL_DIRECT_OVER = ("100.00\t10000\t0\tR\t1\troot\n"
+                     "99.90\t9990\t9990\tS\t10\t  big\n"
+                     "0.10\t10\t4\tG\t20\t  tiny\n"
+                     "0.12\t12\t12\tS\t30\t    tinier\n")
+
+
+def title_lines(page, line, kind="taxon"):
+    return box(page, line, kind).locator("title").text_content().split("\n")
+
+
+def test_direct_counts_in_the_excess_are_named(open_chart):
+    page = open_chart({"b.kreport": DIRECT_OVER}, fmt="bracken")
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.evaluate("App.set({columns: 3})")
+    assert box(page, 2).get_attribute("data-over") == "8"
+    lines = title_lines(page, 2)
+    assert "direct + children exceed this clade by 8" in lines
+    assert not any(t.startswith("children exceed") for t in lines)
+    assert "direct + children exceed this clade by 8" in [t for t, _, _ in box_lines(page, 2)]
+    assert_exceed_lines_whole(page)
+    page.evaluate("App.set({selectedLine: 2})")
+    assert field(page, "mismatch").inner_text() == "direct + children exceed this clade by 8"
+
+
+def test_children_alone_keep_the_short_wording(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    assert "children exceed this clade by 2" in title_lines(page, 2)
+    assert "direct +" not in box(page, 2).locator("title").text_content()
+
+
+def test_direct_counts_in_a_hidden_excess_are_named(open_chart):
+    page = open_chart({"b.kreport": HIDDEN_DIRECT_OVER}, fmt="bracken")
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.evaluate("App.set({mainOnly: true, columns: 3})")
+    lines = title_lines(page, 1)
+    assert "direct + children exceed a hidden level by 3" in lines
+    assert not any(t.startswith("children exceed") for t in lines)
+    assert "direct + children exceed a hidden level by 3" in [t for t, _, _ in box_lines(page, 1)]
+    page.evaluate("App.set({selectedLine: 1})")
+    assert "direct + children exceed a hidden level by 3" in field(page, "mismatch").inner_text()
+    page.evaluate("App.set({selectedLine: 2})")  # the hidden row itself
+    assert field(page, "mismatch").inner_text().startswith("direct + children exceed this clade by 3; ")
+
+
+def test_direct_counts_in_a_merged_excess_are_named(open_chart):
+    page = open_chart({"b.kreport": SMALL_DIRECT_OVER}, fmt="bracken")
+    title = box(page, 1, "small").locator("title").text_content()
+    assert "(not rows further below): direct + children exceed their clade by 6" in title
+
+
+# ---- the note when the total is 0, or the focused row is 0 ----------------
+
+# Bracken: the only top-level row has clade 0 and direct 5, so the total is 0 but a box is drawn.
+ZERO_TOTAL_DRAWN = "0.00\t0\t5\tR\t1\troot\n"
+
+
+def test_a_zero_total_with_drawn_boxes_is_not_called_all_zero(open_chart):
+    page = open_chart({"b.kreport": ZERO_TOTAL_DRAWN}, fmt="bracken")
+    assert page.locator("#total").get_attribute("data-value") == "0"
+    assert box(page, 1).count() == 1 and box(page, 1, "direct").count() == 1
+    note = zero_note(page)
+    assert "Every count" not in note and "no height" not in note
+    assert note.startswith("The report total (the sum of the top-level rows) is 0, so no percentage is computed. "
+                           "Box height: clade count.")
+    assert "tall enough to hold its direct count and its children" in note
+    cap = "".join(page.evaluate("""() => {
+        var svg = new DOMParser().parseFromString(Export.svg(), 'image/svg+xml');
+        return Array.from(svg.querySelectorAll('#caption text'), t => t.textContent); }"""))
+    assert "Every count" not in cap
+    assert "The report total (the sum of the top-level rows) is 0, so no percentage is computed." in cap
+    assert "tall enough to hold its direct count and its children" in cap
+
+
+def test_a_focused_row_of_count_0_is_stated_in_the_caption(open_chart):
+    page = open_chart({"z.kreport": ZERO_CHILDREN})
+    page.evaluate("App.set({focusLine: 4})")  # beta, count 0
+    h = page.evaluate("""() => Number(document.querySelector('#icicle g[data-line="4"][data-kind="taxon"] rect')
+                          .getAttribute('height'))""")
+    assert h == page.evaluate("Number(document.getElementById('icicle').getAttribute('viewBox').split(' ')[3])")
+    note = zero_note(page)
+    statement = "The focused row and every row below it have a count of 0."
+    assert note.startswith(statement)
+    cap = "".join(page.evaluate("""() => {
+        var svg = new DOMParser().parseFromString(Export.svg(), 'image/svg+xml');
+        return Array.from(svg.querySelectorAll('#caption text'), t => t.textContent); }"""))
+    assert statement in cap
+    assert "Box height: clade count" not in cap
+
+
+def test_an_all_zero_report_is_stated_in_the_caption(open_chart):
+    page = open_chart({"z.kreport": ZERO})
+    cap = "".join(page.evaluate("""() => {
+        var svg = new DOMParser().parseFromString(Export.svg(), 'image/svg+xml');
+        return Array.from(svg.querySelectorAll('#caption text'), t => t.textContent); }"""))
+    assert "Every count in this report is 0; the boxes have no height." in cap
+    assert "Box height: clade count" not in cap
