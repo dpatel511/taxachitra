@@ -1,0 +1,265 @@
+// Figure (SVG, PNG) and table (TSV) exports of the current sample.
+// The figure is a copy of the drawn icicle with every style resolved into the file, and a
+// caption that carries what the page states around the chart. Report text enters the copy
+// only as text nodes; XML serialisation escapes it.
+var Export = (function () {
+  "use strict";
+
+  var HEADER = "taxid\tname\trank\tclade\tdirect\tpercent_of_total\tline";
+  // Computed properties written into the figure, with the initial values left out.
+  var PAINT = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity"];
+  var FONT = ["font-size", "font-family", "font-weight", "paint-order"];
+  var INITIAL = { "fill-opacity": "1", "stroke-opacity": "1", "opacity": "1", "paint-order": "normal" };
+  var STYLED = { rect: PAINT, path: PAINT, text: PAINT.concat(FONT) };
+  var MARKS = { "match-mark": "match", "more-mark": "more" };
+  // Characters outside the XML 1.0 Char production (control characters, lone surrogates,
+  // U+FFFE, U+FFFF). With the u flag a surrogate pair is one character and is kept.
+  var NOT_XML = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
+  var CAPTION_PX = 12, CAPTION_LINE = 16, PAD = 8;
+
+  function byId(id) { return document.getElementById(id); }
+
+  // A computed url(...) reference may come back absolute; the figure keeps only its fragment.
+  function localUrl(value) {
+    return value.replace(/url\((["']?)[^)"']*#([^)"']+)\1\)/g, "url(#$2)");
+  }
+
+  function inline(from, to) {
+    var props = STYLED[from.localName];
+    if (!props) return;
+    var cs = getComputedStyle(from), parts = [];
+    props.forEach(function (p) {
+      var v = cs.getPropertyValue(p);
+      if (v && v !== INITIAL[p]) parts.push(p + ": " + localUrl(v));
+    });
+    to.setAttribute("style", parts.join("; "));
+  }
+
+  function clean(el) {
+    var cls = el.getAttribute("class");
+    if (cls && MARKS[cls]) el.setAttribute("data-mark", MARKS[cls]);
+    if (el.localName !== "rect" && el.localName !== "path" && el.localName !== "text") el.removeAttribute("style");
+    el.removeAttribute("class");
+    el.removeAttribute("tabindex");
+  }
+
+  function sanitise(root) {
+    var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), t;
+    while ((t = walk.nextNode())) t.data = t.data.replace(NOT_XML, "\uFFFD");
+    root.querySelectorAll("*").forEach(function (el) {
+      for (var i = 0; i < el.attributes.length; i++) {
+        var a = el.attributes[i], v = a.value.replace(NOT_XML, "\uFFFD");
+        if (v !== a.value) a.value = v;
+      }
+    });
+  }
+
+  // ---- caption --------------------------------------------------------------
+
+  function plural(n, one, many) { return View.num(n) + " " + (n === 1 ? one : many); }
+
+  function captionParagraphs(svg) {
+    var st = App.state(), s = App.data.samples[st.sampleIndex], tree = App.tree(st.sampleIndex);
+    var unit = View.units[App.data.format], facts = View.facts(), out = [];
+    out.push("Sample: " + s.name);
+    out.push("Total: " + View.num(s.total) + " " + unit + ". Box height: clade count. " +
+             "Percentages are of the report total (clade count over the sum of the top-level rows).");
+    var f = st.focusLine === null ? null : tree.byLine[st.focusLine];
+    out.push("Focus: " + (f ? f.name + " (rank " + f.rank + ", taxid " + f.taxid + ", line " + f.line + ")"
+                            : "all rows (top level)"));
+    out.push(st.mainOnly ? "Main ranks only: " + plural(App.view(st.sampleIndex, true).hidden, "row", "rows") +
+                           " at numbered ranks hidden" : "All ranks shown");
+    var sel = svg.querySelector("g.selected[data-kind='taxon']");
+    if (sel) {
+      var n = tree.byLine[sel.getAttribute("data-line")];
+      out.push("Selected (outlined): " + n.name + " (line " + n.line + ")");
+    }
+    var marked = svg.querySelectorAll("g[data-match]").length;
+    if (marked) out.push("Search \u201c" + st.search.trim() + "\u201d: " +
+                         plural(marked, "box marked by a bar at its left edge", "boxes marked by a bar at their left edge"));
+    if (s.warnings.length) out.push("Report warnings: " + View.num(s.warnings.length) + " (listed in the chart file; \"!\" and a dashed outline mark the boxes they concern)");
+    if (facts.zeroRows) out.push(plural(facts.zeroRows, "listed row has", "listed rows have") + " a count of 0 and no box.");
+    if (facts.uneven) out.push(View.uneven);
+    return out;
+  }
+
+  // Greedy wrapping by measured width; a word longer than a line is broken between characters.
+  // Widths are sums of per-character widths, so the work is linear in the text.
+  function wrap(paragraphs, maxW, font) {
+    var ctx = document.createElement("canvas").getContext("2d"), cache = {};
+    ctx.font = font;
+    function w(ch) {
+      if (!(ch in cache)) cache[ch] = ctx.measureText(ch).width * 1.05;
+      return cache[ch];
+    }
+    var lines = [];
+    paragraphs.forEach(function (p) {
+      var line = "", lw = 0;
+      p.split(/(?= )/).forEach(function (word) {  // each piece keeps its leading space
+        var chars = Array.from(word), ww = 0;
+        chars.forEach(function (c) { ww += w(c); });
+        if (line && lw + ww > maxW) { lines.push(line); line = ""; lw = 0; }
+        if (lw + ww <= maxW) { line += word; lw += ww; return; }
+        chars.forEach(function (c) {
+          if (line && lw + w(c) > maxW) { lines.push(line); line = ""; lw = 0; }
+          line += c; lw += w(c);
+        });
+      });
+      lines.push(line);
+    });
+    return lines;
+  }
+
+  // ---- SVG ------------------------------------------------------------------
+
+  function build() {
+    var svg = byId("icicle");
+    var active = document.activeElement, restore = active && svg.contains(active) ? active : null;
+    if (restore) restore.blur();  // the figure has no keyboard focus ring
+    var copy;
+    try {
+      copy = svg.cloneNode(true);
+      var from = svg.querySelectorAll("*"), to = copy.querySelectorAll("*");
+      for (var i = 0; i < from.length; i++) inline(from[i], to[i]);
+    } finally {
+      if (restore) restore.focus({ preventScroll: true });
+    }
+    copy.querySelectorAll("*").forEach(clean);
+    clean(copy);
+    var box = svg.viewBox.baseVal, W = box.width, H = box.height;
+    var body = getComputedStyle(document.body), family = getComputedStyle(svg).fontFamily;
+    var lines = wrap(captionParagraphs(svg), W - 2 * PAD, CAPTION_PX + "px " + family);
+    var total = H + 2 * PAD + lines.length * CAPTION_LINE;
+    var ns = svg.namespaceURI;
+    function el(tag, attrs) {
+      var e = document.createElementNS(ns, tag);
+      Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+      return e;
+    }
+    copy.setAttribute("width", String(W));
+    copy.setAttribute("height", String(total));
+    copy.setAttribute("viewBox", "0 0 " + W + " " + total);
+    copy.removeAttribute("id");
+    copy.insertBefore(el("rect", { x: "0", y: "0", width: String(W), height: String(total),
+                                   style: "fill: " + body.backgroundColor }), copy.firstChild);
+    var cap = el("g", { id: "caption" });
+    lines.forEach(function (text, k) {
+      var t = el("text", { x: String(PAD), y: String(H + PAD + 12 + k * CAPTION_LINE),
+                           style: "fill: " + body.color + "; font-size: " + CAPTION_PX + "px; font-family: " + family });
+      t.textContent = text;
+      cap.appendChild(t);
+    });
+    copy.appendChild(cap);
+    sanitise(copy);
+    var text = new XMLSerializer().serializeToString(copy);
+    if (!text) throw new Error("the browser wrote no SVG text");
+    return { text: '<?xml version="1.0" encoding="UTF-8"?>\n' + text + "\n", width: W, height: total };
+  }
+
+  function svgText() { return build().text; }
+
+  // Drawn from the SVG at twice its pixel size.
+  function png() {
+    return new Promise(function (resolve, reject) {
+      var fig = build();
+      var url = URL.createObjectURL(new Blob([fig.text], { type: "image/svg+xml" }));
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        try {
+          var c = document.createElement("canvas");
+          c.width = 2 * fig.width;
+          c.height = 2 * fig.height;
+          var ctx = c.getContext("2d");
+          ctx.scale(2, 2);
+          ctx.drawImage(img, 0, 0, fig.width, fig.height);
+          c.toBlob(function (b) {
+            if (b && b.size) resolve(b); else reject(new Error("the browser returned no PNG data"));
+          }, "image/png");
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error("the browser could not draw the SVG"));
+      };
+      img.src = url;
+    });
+  }
+
+  // ---- TSV ------------------------------------------------------------------
+
+  // A tab, carriage return or newline would end a field or a row; each becomes a space.
+  function cell(text) { return String(text).replace(/[\t\r\n]/g, " "); }
+
+  // Every report row of the current sample, in report order, whatever the page shows.
+  function sampleTsv() {
+    var i = App.state().sampleIndex, s = App.data.samples[i], out = [HEADER];
+    App.tree(i).order.forEach(function (n) {
+      var p = Model.percent(n.clade, s.total);
+      out.push([n.taxid, cell(n.name), cell(n.rank), n.clade, n.direct, p === null ? "NA" : p.toFixed(6), n.line].join("\t"));
+    });
+    return out.join("\n") + "\n";
+  }
+
+  // ---- saving -----------------------------------------------------------------
+
+  // Only ASCII letters, digits, ".", "_" and "-"; never empty; no leading or trailing dot or dash.
+  function safeName(text, fallback) {
+    var s = String(text).replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+/, "").slice(0, 80).replace(/[._-]+$/, "");
+    return s || fallback;
+  }
+
+  function sampleBase() {
+    var i = App.state().sampleIndex;
+    return safeName(App.data.samples[i].name, "sample" + (i + 1));
+  }
+
+  function status(text) { byId("export-status").textContent = text; }
+
+  function save(blob, name) {
+    if (!blob || !blob.size) throw new Error("nothing to save");
+    var a = document.createElement("a"), url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    status("Saved " + name + " (where it goes is the browser's choice).");
+  }
+
+  // run(label, file name, make): make returns a Blob or a Promise of one. Failures are stated
+  // beside the export buttons; nothing is saved.
+  function run(label, name, make) {
+    function fail(err) { status(label + " export failed: " + (err && err.message ? err.message : String(err)) + "."); }
+    status("Preparing " + label + "\u2026");
+    try {
+      Promise.resolve(make()).then(function (blob) {
+        try { save(blob, name); } catch (err) { fail(err); }
+      }, fail);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  var KINDS = {
+    svg: function () {
+      run("SVG", sampleBase() + "_chart.svg", function () {
+        return new Blob([svgText()], { type: "image/svg+xml" });
+      });
+    },
+    png: function () { run("PNG", sampleBase() + "_chart.png", png); },
+    tsv: function () {
+      run("TSV", sampleBase() + "_table.tsv", function () {
+        return new Blob([sampleTsv()], { type: "text/tab-separated-values" });
+      });
+    }
+  };
+
+  function download(kind) { KINDS[kind](); }
+
+  return { svg: svgText, png: png, sampleTsv: sampleTsv, cell: cell, safeName: safeName,
+           run: run, save: save, download: download };
+})();

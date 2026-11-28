@@ -17,6 +17,11 @@ var View = (function () {
   var colourCache = new WeakMap();
   var boxOf = new WeakMap();  // drawn <g> -> layout box
   var drawn = [];             // layout boxes in drawing order
+  // What the last drawn icicle states in its note: rows of count 0 without a box, and whether
+  // the does-not-add-up sentence is shown. The figure export repeats both in its caption.
+  var facts = { zeroRows: 0, uneven: false };
+  var UNEVEN = "Where the report does not add up, a box is drawn tall enough to hold its children; " +
+    "its labels keep the report's numbers.";
 
   function byId(id) { return document.getElementById(id); }
 
@@ -290,13 +295,14 @@ var View = (function () {
     var uneven = s.warnings.some(function (w) { return w.code === "clade_mismatch"; });
     var zeroText = notDrawn ? " " + notDrawn + (notDrawn === 1 ? " listed row has" : " listed rows have") +
       " a count of 0 and no box." : "";
-    var note;
+    var note, plain = s.total !== 0 && !(focus && focus.size === 0);
     if (s.total === 0) note = "Every count in this report is 0; the boxes have no height." + zeroText;
-    else if (focus && focus.size === 0) note = "The focused row and every row below it have a count of 0." + zeroText;
+    else if (!plain) note = "The focused row and every row below it have a count of 0." + zeroText;
     else note = "Box height: clade count. Unit: " + unit() + "." +
-        (uneven ? " Where the report does not add up, a box is drawn tall enough to hold its children; its labels keep the report's numbers." : "") +
+        (uneven ? " " + UNEVEN : "") +
         zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes.";
     byId("icicle-note").textContent = note;
+    facts = { zeroRows: notDrawn, uneven: plain && uneven };
     if (keep) {
       var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
               svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');
@@ -391,5 +397,6 @@ var View = (function () {
     renderDetails(state, tree, view);
   }
 
-  return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct };
+  return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN,
+           facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven }; } };
 })();

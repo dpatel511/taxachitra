@@ -125,6 +125,9 @@ var App = (function () {
       set({ columns: e.target.value });
     });
     document.getElementById("reset").addEventListener("click", reset);
+    ["svg", "png", "tsv"].forEach(function (kind) {
+      document.getElementById("export-" + kind).addEventListener("click", function () { Export.download(kind); });
+    });
     document.getElementById("breadcrumb").addEventListener("click", function (e) {
       var b = e.target.closest("button");
       if (b) set({ focusLine: lineOf(b) });
