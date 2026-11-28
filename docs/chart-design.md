@@ -1,6 +1,6 @@
 # Design: the `chart` command
 
-Dated 2026-11-27. Status: **approved 2026-11-27**, including the proposals below. Nothing described here is built. Evidence: [chart-user-needs.md](chart-user-needs.md) and [research.md](research.md).
+Dated 2026-11-27. Status: **approved 2026-11-27**, including the proposals below. **Built 2026-11-28** (not released): the command, the embedded data, the page (header, controls, icicle, details, current-sample table, cross-sample table, exports) and the measurements of "Done when" item 5, which are in the README. Departures are listed under [Differences from this design](#differences-from-this-design). Evidence: [chart-user-needs.md](chart-user-needs.md) and [research.md](research.md).
 
 ## Intent
 
@@ -143,6 +143,19 @@ SVG and PNG of the chart as shown, each with a caption naming the sample, unit, 
 ## Not fixed by this design
 
 Visual styling, palette values, label truncation, how the table copes with many rows, module layout.
+
+## Differences from this design
+
+As built on 2026-11-28:
+
+- Colour follows the phylum-level ancestor in each sample's own report, so a taxid whose lineage differs between samples can change colour (the cross-sample table flags such a taxid). Six colours are shared among all phyla.
+- Box labels carry no unit; the unit is in the header, the note above the chart, each box's tooltip and the details. Label lines that do not fit a box are left out, and names are shortened with "…".
+- Search matches part of a name, ignoring case, or a taxid exactly. It filters the cross-sample table too.
+- The cross-sample tab, and its TSV export, appear only when the file holds more than one sample.
+- In the cross-sample TSV, the differing names or ranks of a flagged taxid are joined with "; " in sample order, so the name column can hold more than one name.
+- A lineage is compared by its ancestors' names, so renaming one ancestor flags every taxid below it.
+- The percentage of parent is over the report's own parent row, also when the main-ranks view hides that row.
+- `chart --json` writes `check`'s summary, plus a `count_too_large` problem for a report that has one.
 
 ## Known limits
 
