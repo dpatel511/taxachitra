@@ -27,7 +27,7 @@ var View = (function () {
   var HEIGHT = "Box height: clade count.";
   var ALL_ZERO = "Every count in this report is 0; the boxes have no height.";
   var FOCUS_ZERO = "The focused row and every row below it have a count of 0.";
-  var TOTAL_ZERO = "The report total (the sum of the top-level rows) is 0, so no percentage is computed.";
+  var TOTAL_ZERO = "The report total (the sum of the top-level rows) is 0, so no percentage of the total is computed.";
 
   function byId(id) { return document.getElementById(id); }
 

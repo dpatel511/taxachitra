@@ -578,15 +578,29 @@ def test_a_zero_total_with_drawn_boxes_is_not_called_all_zero(open_chart):
     assert box(page, 1).count() == 1 and box(page, 1, "direct").count() == 1
     note = zero_note(page)
     assert "Every count" not in note and "no height" not in note
-    assert note.startswith("The report total (the sum of the top-level rows) is 0, so no percentage is computed. "
+    assert note.startswith("The report total (the sum of the top-level rows) is 0, so no percentage of the total is computed. "
                            "Box height: clade count.")
     assert "tall enough to hold its direct count and its children" in note
     cap = "".join(page.evaluate("""() => {
         var svg = new DOMParser().parseFromString(Export.svg(), 'image/svg+xml');
         return Array.from(svg.querySelectorAll('#caption text'), t => t.textContent); }"""))
     assert "Every count" not in cap
-    assert "The report total (the sum of the top-level rows) is 0, so no percentage is computed." in cap
+    assert "The report total (the sum of the top-level rows) is 0, so no percentage of the total is computed." in cap
     assert "tall enough to hold its direct count and its children" in cap
+
+
+# Bracken: the total is 0 (root 0), but A has a clade count, so B's share of its parent is computed.
+ZERO_TOTAL_PARENT = ("0.00\t0\t0\tR\t1\troot\n"
+                     "0.00\t5\t0\tG\t10\t  A\n"
+                     "0.00\t5\t5\tS\t11\t    B\n")
+
+
+def test_a_zero_total_still_has_percentages_of_parent(open_chart):
+    page = open_chart({"b.kreport": ZERO_TOTAL_PARENT}, fmt="bracken")
+    page.evaluate("App.set({selectedLine: 3})")
+    assert field(page, "pct-total").inner_text() == "-"
+    assert field(page, "pct-parent").inner_text() == "100.00% of A (line 2)"
+    assert "so no percentage of the total is computed." in zero_note(page)
 
 
 def test_a_focused_row_of_count_0_is_stated_in_the_caption(open_chart):
