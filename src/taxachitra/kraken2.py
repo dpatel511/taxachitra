@@ -20,6 +20,8 @@ adjusted.
 
 from __future__ import annotations
 
+import hashlib
+import io
 import re
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
@@ -62,6 +64,7 @@ class Report:
     lines_used: int = 0
     lines_skipped: int = 0  # blank lines only
     lines_rejected: int = 0
+    sha256: str = ""  # of the file's bytes; set by read_report
 
     @property
     def total(self) -> int:
@@ -117,8 +120,14 @@ def parse_report(lines: Iterable[str], bracken: bool = False) -> Report:
 
 
 def read_report(path: str, bracken: bool = False) -> Report:
-    with open(path, "r", encoding="utf-8", errors="surrogateescape", newline="") as fh:
-        return parse_report(fh, bracken)
+    """Parse the file; ``sha256`` is the hash of the same bytes that were parsed."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    # newline="" splits on \n, \r and \r\n only, unlike str.splitlines().
+    text = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="surrogateescape", newline="")
+    rep = parse_report(text, bracken)
+    rep.sha256 = hashlib.sha256(data).hexdigest()
+    return rep
 
 
 def _problem(rep: Report, line_no, code, message, severity="error", delta=None) -> None:

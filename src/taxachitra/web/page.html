@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>taxachitra chart</title>
+<style>
+{{style}}</style>
+</head>
+<body>
+<header>
+<p class="row"><label>Sample <select id="sample-select"></select></label>
+<span>Total: <span id="total"></span> <span id="unit"></span></span>
+<span>Unclassified: <span id="unclassified"></span></span></p>
+<details id="check"><summary></summary><ul></ul></details>
+<p class="small">File SHA-256 <code id="sha256"></code>; taxachitra <span id="version"></span></p>
+<p class="small" id="pct-note">Percentages are computed from the counts: clade count over the report total (the sum of its top-level rows), not copied from the percentage column of the report. Counts are shown as reported; a report holds no evidence that a hit is correct.</p>
+</header>
+<section class="row" id="controls">
+<label>Search <input type="search" id="search" placeholder="name or taxid" autocomplete="off"></label>
+<span class="small" id="search-status" aria-live="polite"></span>
+<label><input type="checkbox" id="main-ranks"> Main ranks only</label>
+<span class="small" id="hidden-count" aria-live="polite"></span>
+<label>Columns <input type="number" id="columns" min="1" max="20" step="1"></label>
+<button type="button" id="reset">Reset</button>
+<span><button type="button" id="export-svg">Export chart (SVG)</button>
+<button type="button" id="export-png">Export chart (PNG)</button>
+<button type="button" id="export-tsv">Export table (TSV)</button>
+<button type="button" id="export-cross-tsv">Export cross-sample table (TSV)</button></span>
+<span class="small" id="export-status" aria-live="polite"></span>
+</section>
+<nav id="breadcrumb" aria-label="Zoom path"></nav>
+<p class="small" id="icicle-note"></p>
+<svg id="icicle" role="group" aria-label="Icicle chart"></svg>
+<section id="details" aria-live="polite"></section>
+<div id="tabs" role="tablist" aria-label="Tables">
+<button type="button" role="tab" id="tab-sample" aria-controls="sample-table">This sample</button>
+<button type="button" role="tab" id="tab-cross" aria-controls="cross-table">All samples</button>
+</div>
+<section id="sample-table" role="tabpanel" aria-labelledby="tab-sample">
+<p class="small" id="rows-note"></p>
+<div id="rows-wrap">
+<table id="rows">
+<colgroup><col class="c-line"><col class="c-name"><col class="c-rank"><col class="c-taxid"><col class="c-count"><col class="c-count"><col class="c-pct"></colgroup>
+<thead><tr>
+<th><button type="button" data-sort="line">Line</button></th>
+<th><button type="button" data-sort="name">Name</button></th>
+<th><button type="button" data-sort="rank">Rank</button></th>
+<th><button type="button" data-sort="taxid">Taxid</button></th>
+<th><button type="button" data-sort="clade" id="head-clade"></button></th>
+<th><button type="button" data-sort="direct" id="head-direct"></button></th>
+<th>% of total</th>
+</tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</section>
+<section id="cross-table" role="tabpanel" aria-labelledby="tab-cross" hidden>
+<p class="row"><label><input type="checkbox" id="cross-direct"> Show direct counts</label></p>
+<p class="small" id="cross-note"></p>
+<div id="cross-wrap" tabindex="0" role="region" aria-label="Cross-sample table">
+<table id="cross">
+<colgroup></colgroup>
+<thead><tr></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</section>
+<script type="application/json" id="data">{{data}}</script>
+<script>
+{{script}}</script>
+</body>
+</html>

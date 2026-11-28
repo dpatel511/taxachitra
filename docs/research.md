@@ -72,7 +72,7 @@ Seen only as search results (not opened): a Biostars thread on Kraken2 output wi
 | **Krona text / XML** | See section 3. |
 
 ## 7. Visualisation literature [partial]
-- Woodburn et al., *Interactive Visualisation of Hierarchical Quantitative Data: An Evaluation* (2019; Consensus search abstract): in a pilot the sunburst chart was the least preferred; in a controlled study with 12 participants, treemaps were slowest and least accurate for hierarchy understanding, while icicle plots and a semicircular "sundown" chart performed similarly, with a slight preference for the icicle plot. Small study; not about taxonomy data.
+- Woodburn et al., *Interactive Visualisation of Hierarchical Quantitative Data: An Evaluation* (arXiv:1908.01277v3; [read: abstract and result sentences of the HTML full text, 2026-11-27]): a 6-person pilot compared four charts and the sunburst was the least preferred. The sunburst was not in the 12-person controlled study, where treemap was slower than icicle and a semicircular "sundown" chart on several tasks, less accurate on one (Friedman p = .0498) and less preferred than icicle (p = .0218); icicle and sundown did not differ significantly. Small study; not about taxonomy data. More on user needs: [chart-user-needs.md](chart-user-needs.md).
 - Macquisten et al., *Evaluation of Hierarchical Visualization for Large and Small Hierarchies* (2020): found by the same search, abstract not read.
 - Each Consensus search returned three papers, so this is not a systematic review.
 
@@ -93,21 +93,26 @@ Seen only as search results (not opened): a Biostars thread on Kraken2 output wi
 
 ## 10. Decisions and open questions
 1. **Name.** Decided 2026-11-27: taxachitra. "Krona 2" was avoided because it would imply an official successor and collides with Krona's own "2.0" XML spec.
-2. **Language and renderer.** Decided 2026-11-25: Python and a new renderer (not started).
-3. **Scope:** whether GTDB-Tk genome tables count as input; whether a non-radial comparison view is in scope.
-4. **Licence** is open. CLI: only `check` is designed (cli-check-design.md). Repository: `github.com/dpatel511/taxachitra` (public, 2026-11-27).
+2. **Language and renderer.** Decided 2026-11-25: Python and a new renderer, built as the `chart` command (2026-11-28, unreleased).
+3. **Scope:** whether GTDB-Tk genome tables count as input is open. A non-radial comparison view was agreed on 2026-11-27 as the cross-sample table (reported counts and percentages side by side, no differences or normalisation) and built on 2026-11-28 (chart-design.md); a difference view stays a non-goal.
+4. **Licence** is open. CLI: `check` and `chart` are designed and built (cli-check-design.md, chart-design.md). Repository: `github.com/dpatel511/taxachitra` (public, 2026-11-27).
 
 ## 11. Coverage limits
 - Most web pages were read through a tool that can return automated summaries; items known to be affected are marked partial.
 - Not opened: both 403 Biostars pages, KrakenTools #34 and #2, taxprofiler #775 and #776, and most of the many nf-core issues that match the word "krona".
 - Not verified: any real MetaPhlAn or `.sylphmpa` output file (formats above come from source code); the cause of the Bracken sample's count mismatches; Recentrifuge's CDN behaviour; taxburst template (about 18% unread); the second Consensus paper.
-- No benchmark has been run. No other tool has been run. The only real file run through this project's parser is Bracken's `sample_output_bracken.report` (raw file from `master`, fetched 2026-11-27, 50,856 bytes, SHA-256 `334a923c7f6fb53bda8ea64f43eaedc7d6b2123918f5b3e82857f279a77f475d`, not committed): 968 lines, all used; 88 clade mismatches summing to 176 (each 1 to 15), reported as warnings in Bracken mode and errors otherwise; no other problems.
+- No other tool has been run or benchmarked. This project's own `chart` command was measured on synthetic reports only (README, "Measurements"). Bracken's `sample_output_bracken.report` run through `check` (raw file from `master`, fetched 2026-11-27, 50,856 bytes, SHA-256 `334a923c7f6fb53bda8ea64f43eaedc7d6b2123918f5b3e82857f279a77f475d`, not committed): 968 lines, all used; 88 clade mismatches summing to 176 (each 1 to 15), reported as warnings in Bracken mode and errors otherwise; no other problems.
 - Real Kraken2 reports run through `check --format kraken2` on 2026-11-27, from `github.com/MultiQC/test-data` (`main`, `data/modules/kraken`, MIT licence), not committed. The folder README gives Kraken2 v2.0.8_beta and a `--report` command for `sample1` (human database); `sample2.kraken2.report.txt` is not described under that file name.
   - `v2.0.8_beta/sample1.kraken2.report.txt` (2,116 bytes, SHA-256 `1269c40799f51955036e14a3fe6beb394216b956be75895ac5bd05e256ecd952`): 33 rows, all used, no errors or warnings; total 1,360,552 (unclassified 1,356,396); numbered ranks up to `P9`; depth up to 31.
   - `v2.0.8_beta/sample2.kraken2.report.txt` (3,040 bytes, SHA-256 `44b5e4270b373619fc7e60272bcf0252705ef2fa9d43aa3f5a2610166ab17a84`): 61 rows, all used, no errors or warnings; total 1,360,552 (unclassified 3,628).
   - For both, every parsed column equals the raw column, and the sum of direct counts over all rows equals the sum of the top-level clade counts.
   - `v2.1.1/metagenome-with-minimizers.kreport.txt` (1,213 bytes, SHA-256 `a61d9bee210239786134901ea349e2347b9d163bf6c76c5f7323c931cec51d5b`; eight columns): rejected with exit status 1, 22 `field_count` errors and one `empty_report`.
   - Not covered by these files: `--report-zero-counts` rows (none present), CRLF line endings, large reports, and any Kraken2 version other than v2.0.8_beta for the six-column format.
+- The same four files run through `chart` on 2026-11-28 (SHA-256 and sizes rechecked first; all equal the values above). Each file was compared with a separate parse of its raw text (split on line feeds and tabs, parent taken from the indentation, no code shared with the parser):
+  - Bracken's sample report, `--format bracken`: exit status 0, one quiet warning line (88 `clade_mismatch`, summed delta 176). All 968 embedded rows equal the file in taxid, name, rank code, parent line, clade count, direct count and line number; the embedded SHA-256, total 26,667,003 and unclassified 425,595 equal the file's. With `--format kraken2`: exit status 1, 88 errors, no HTML written.
+  - `sample1` and `sample2`, each alone and both in one chart: exit status 0, no warnings; all 33 and 61 rows equal as above; totals 1,360,552 each, unclassified 1,356,396 and 3,628.
+  - `metagenome-with-minimizers.kreport.txt`: exit status 1, no HTML written.
+  - Opened in headless Chromium (Playwright 1.65.2, headless shell 159.0.8154.6): each page shows the total and unclassified count above for every sample, the check line ("968 of 968 lines used, 88 warnings" for Bracken), and, for the two-sample chart, both totals in the cross-sample table's heads; no console or page error, and no request other than the file itself. No chart file contains an `http://` or `https://` reference apart from the SVG namespace.
 
 ## Sources
 - Krona paper: https://pmc.ncbi.nlm.nih.gov/articles/PMC3190407/ ; wiki: https://github.com/marbl/Krona/wiki (Installing, Importing-text-and-XML-data, Krona-2.0-XML-Specification, KronaTools) ; issues: https://github.com/marbl/Krona/issues ; commits: https://github.com/marbl/Krona/commits/master

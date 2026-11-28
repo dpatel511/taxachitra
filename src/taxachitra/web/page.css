@@ -1,0 +1,94 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --fg: #1a1a1a; --muted: #555555; --line: #cccccc;
+  --warn: #D55E00; --focus: #0072B2;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161616; --fg: #ececec; --muted: #b0b0b0; --line: #444444; --warn: #FF8A3D; --focus: #56B4E9; }
+}
+body { margin: 0; padding: 1rem; font-family: system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+header p, header details { margin: 0.3rem 0; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: center; }
+.small { font-size: 0.85rem; color: var(--muted); }
+code { font-size: 0.8rem; word-break: break-all; }
+#check summary { cursor: pointer; }
+#check ul { margin: 0.3rem 0; padding-left: 1.5rem; max-height: 12rem; overflow: auto; }
+#controls { margin: 0.6rem 0; }
+#columns { width: 4rem; }
+#breadcrumb { margin: 0.4rem 0; min-height: 1.6rem; }
+#breadcrumb button { font: inherit; background: none; border: none; padding: 0.1rem 0.2rem;
+  color: var(--focus); text-decoration: underline; cursor: pointer; }
+#icicle { display: block; width: 100%; height: 65vh; min-height: 320px; border: 1px solid var(--line); }
+#icicle .box rect { fill: var(--hue); fill-opacity: 0.35; stroke: var(--hue); stroke-width: 1; }
+#icicle .box text { fill: var(--fg); font-size: 12px; pointer-events: none; }
+#icicle .box { cursor: pointer; outline: none; }
+#icicle .direct rect { fill-opacity: 0.12; stroke-dasharray: 4 2; }
+#icicle .hidden-direct rect { fill-opacity: 0.12; stroke-dasharray: 1 2; }
+#icicle .small rect { fill-opacity: 0.25; stroke-dasharray: 2 2; }
+#icicle .warn rect { stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 6 3; }
+#icicle .unaccounted rect, #icicle .hidden-unaccounted rect { fill: url(#hatch); fill-opacity: 1; }
+#icicle .warn text { font-weight: 600; }
+#icicle .remainder.warn text { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+#icicle .hatch-bg { fill: var(--bg); }
+#icicle .hatch-line { fill: var(--warn); fill-opacity: 0.45; }
+#icicle .more-mark { fill: var(--fg); pointer-events: none; }
+#icicle .selected rect { stroke: var(--fg); stroke-width: 2.5; stroke-dasharray: none; }
+#icicle .box:focus rect { stroke: var(--focus); stroke-width: 4; stroke-dasharray: none; }
+/* Selection and focus thicken a warning outline but keep its colour and dash. */
+#icicle .warn.selected rect { stroke: var(--warn); stroke-dasharray: 6 3; stroke-width: 4; }
+#icicle .warn.box:focus rect { stroke: var(--warn); stroke-dasharray: 6 3; stroke-width: 5; }
+/* Search marks: a bar inside the box's left edge; the outline (warning, selection, focus) is untouched. */
+#icicle .match-mark { fill: var(--fg); pointer-events: none; }
+#search { width: 12rem; }
+#search-status { flex: 1 1 24rem; }
+#details { margin-top: 0.8rem; }
+#sample-table { margin-top: 1rem; }
+#rows-wrap { max-height: 28rem; overflow: auto; border: 1px solid var(--line); }
+#rows { width: 100%; min-width: 54rem; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
+#rows .c-line { width: 4.5rem; } #rows .c-rank { width: 4rem; } #rows .c-taxid { width: 6.5rem; }
+#rows .c-count { width: 11rem; } #rows .c-pct { width: 6.5rem; }
+#rows th { position: sticky; top: 0; background: var(--bg); text-align: left; border-bottom: 1px solid var(--line);
+  padding: 0.2rem 0.4rem; font-weight: 600; vertical-align: bottom; overflow-wrap: anywhere; }
+/* Heads wrap rather than cut off the unit or the sort mark. */
+#rows th button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; text-align: left; max-width: 100%; }
+#rows th button::after { content: attr(data-mark); }
+/* Fixed row height: the table draws only the rows in view and spaces out the rest. */
+#rows tbody tr { height: 24px; }
+#rows td { padding: 0 0.4rem; line-height: 23px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rows tbody tr[data-line] { cursor: pointer; }
+#rows tbody tr[data-line]:hover { background: color-mix(in srgb, var(--focus) 10%, transparent); }
+#rows tbody tr.selected { background: color-mix(in srgb, var(--focus) 30%, transparent); font-weight: 600; }
+#rows tbody tr:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+#rows tr.spacer td { padding: 0; line-height: 0; }
+#rows [data-field="clade"], #rows [data-field="direct"], #rows [data-field="pct"] { text-align: right; }
+#tabs { margin-top: 1rem; }
+#tabs button { font: inherit; color: inherit; background: none; border: 1px solid var(--line);
+  border-bottom: none; padding: 0.3rem 0.8rem; cursor: pointer; }
+#tabs button[aria-selected="true"] { font-weight: 600; background: color-mix(in srgb, var(--focus) 15%, transparent); }
+#tabs button:focus-visible { outline: 2px solid var(--focus); }
+#tabs + #sample-table { margin-top: 0; }
+#cross-table p { margin: 0.3rem 0; }
+#cross-wrap { max-height: 28rem; overflow: auto; border: 1px solid var(--line); }
+#cross-wrap:focus-visible { outline: 2px solid var(--focus); }
+#cross { table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
+#cross th { position: sticky; top: 0; background: var(--bg); text-align: left; border-bottom: 1px solid var(--line);
+  padding: 0.2rem 0.4rem; font-weight: 600; vertical-align: bottom; overflow-wrap: anywhere; }
+#cross th button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; text-align: left; max-width: 100%; }
+#cross th button::after { content: attr(data-mark); }
+/* Fixed line height: a flagged taxid takes one more line per variant. */
+#cross tbody tr { height: 24px; }
+#cross td { padding: 0 0.4rem; line-height: 23px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cross [data-field="clade"], #cross [data-field="direct"], #cross [data-field="pct"] { text-align: right; }
+#cross td[data-listed="no"] { color: var(--muted); font-style: italic; }
+#cross tr.flagged td[data-field="name"] { color: var(--warn); font-weight: 600; }
+/* Variant lines are never cut off: they run past the table edge and the area scrolls to them. */
+#cross tr.variant td { overflow: visible; text-overflow: clip; color: var(--muted); padding-left: 1.5rem; }
+#cross tr.variant span { color: var(--fg); }
+#cross tr.spacer td { padding: 0; line-height: 0; }
+#details h2 { font-size: 1.1rem; margin: 0.3rem 0; }
+#details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0; }
+#details dt { color: var(--muted); }
+#details dd { margin: 0; overflow-wrap: anywhere; }
+#details ul { margin: 0; padding-left: 1.2rem; }
