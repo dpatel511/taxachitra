@@ -180,7 +180,7 @@ var View = (function () {
     return text.length <= max ? text : text.slice(0, max - 1) + "…";
   }
 
-  function drawBox(b, v, tree, total, selected) {
+  function drawBox(b, v, tree, total, selected, zeroUnder) {
     var kind = b.kind, warn = isWarn(b, v);
     var cls = "box " + kind + (REMAINDER[kind] ? " remainder" : "") + (warn ? " warn" : "") +
       (kind === "taxon" && b.line === selected ? " selected" : "");
@@ -190,6 +190,8 @@ var View = (function () {
     if (b.more) g.setAttribute("data-more", "true");
     g.style.setProperty("--hue", kind === "small" ? SMALL : hue(tree, b.line));
     var t = texts(b, v, total);
+    var zeros = kind === "taxon" ? zeroUnder[b.line] || 0 : 0;
+    if (zeros) t[1] += "\n" + zeros + (zeros === 1 ? " row" : " rows") + " directly below it with a count of 0 not drawn";
     var title = svgEl("title", {});
     title.textContent = t[1];
     g.appendChild(title);
@@ -230,20 +232,33 @@ var View = (function () {
     defs.appendChild(pat);
     svg.appendChild(defs);
     var boxes = Model.layout(view, focus ? focus.line : null, { columns: state.columns, width: W, height: H }).boxes;
+    // Rows whose drawn height is 0 (count 0) are not drawn and not enlarged; they are
+    // counted here, in total and per parent, so that the page says so.
+    var zeroUnder = {}, notDrawn = 0;
+    boxes.forEach(function (b) {
+      if (b.h > 0) return;
+      var k = b.kind === "small" ? b.count : b.kind === "taxon" ? 1 : 0;
+      notDrawn += k;
+      if (b.kind === "small") zeroUnder[b.line] = (zeroUnder[b.line] || 0) + k;
+    });
     drawn = [];
     var frag = document.createDocumentFragment();
     boxes.forEach(function (b) {
-      if (!(b.h > 0)) return;  // zero counts have no height; they are not enlarged
+      if (!(b.h > 0)) return;
       drawn.push(b);
-      frag.appendChild(drawBox(b, view.byLine[b.line], tree, s.total, state.selectedLine));
+      frag.appendChild(drawBox(b, view.byLine[b.line], tree, s.total, state.selectedLine, zeroUnder));
     });
     svg.appendChild(frag);
     var uneven = s.warnings.some(function (w) { return w.code === "clade_mismatch"; });
-    byId("icicle-note").textContent = s.total > 0
-      ? "Box height: clade count. Unit: " + unit() + "." +
+    var zeroText = notDrawn ? " " + notDrawn + (notDrawn === 1 ? " listed row is" : " listed rows are") +
+      " not drawn here because the count is 0 (the box would have no height)." : "";
+    var note;
+    if (s.total === 0) note = "Every count in this report is 0; the boxes have no height." + zeroText;
+    else if (focus && focus.size === 0) note = "The focused row and every row below it have a count of 0." + zeroText;
+    else note = "Box height: clade count. Unit: " + unit() + "." +
         (uneven ? " Where the report does not add up, a box is drawn tall enough to hold its children; its labels keep the report's numbers." : "") +
-        " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
-      : "Every count in this report is 0; the boxes have no height.";
+        zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes.";
+    byId("icicle-note").textContent = note;
     if (keep) {
       var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
               svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');

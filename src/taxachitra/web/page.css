@@ -34,6 +34,9 @@ code { font-size: 0.8rem; word-break: break-all; }
 #icicle .more-mark { fill: var(--fg); pointer-events: none; }
 #icicle .selected rect { stroke: var(--fg); stroke-width: 2.5; stroke-dasharray: none; }
 #icicle .box:focus rect { stroke: var(--focus); stroke-width: 4; stroke-dasharray: none; }
+/* Selection and focus thicken a warning outline but keep its colour and dash. */
+#icicle .warn.selected rect { stroke: var(--warn); stroke-dasharray: 6 3; stroke-width: 4; }
+#icicle .warn.box:focus rect { stroke: var(--warn); stroke-dasharray: 6 3; stroke-width: 5; }
 #details { margin-top: 0.8rem; }
 #details h2 { font-size: 1.1rem; margin: 0.3rem 0; }
 #details dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; margin: 0; }

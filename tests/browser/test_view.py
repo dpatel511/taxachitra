@@ -37,6 +37,12 @@ HIDDEN_UNACCOUNTED = ("100.00\t10\t0\tR\t1\troot\n"
                       "50.00\t5\t0\tR1\t20\t  H\n"
                       "20.00\t2\t2\tS\t30\t    B\n")
 ZERO = "0.00\t0\t0\tU\t0\tunclassified\n0.00\t0\t0\tR\t1\troot\n"
+# A genus with one counted child and two listed children of count 0.
+ZERO_CHILDREN = ("100.00\t10\t0\tR\t1\troot\n"
+                 "100.00\t10\t0\tG\t5\t  genus\n"
+                 "100.00\t10\t10\tS\t6\t    alpha\n"
+                 "0.00\t0\t0\tS\t7\t    beta\n"
+                 "0.00\t0\t0\tS\t8\t    gamma\n")
 HOSTILE_NAMES = ['</script><img src=x onerror="window.pwned=1">', '<b>bold</b> & "q" Ü菌']
 HOSTILE = ("100.00\t10\t0\tR\t1\troot\n"
            f"60.00\t6\t6\tS\t10\t  {HOSTILE_NAMES[0]}\n"
@@ -255,6 +261,31 @@ def test_mismatch_boxes_carry_the_warning_class(open_chart):
     assert "unaccounted: 3" in root.locator("title").text_content()
 
 
+def test_selection_and_focus_keep_the_warning_outline(open_chart):
+    page = open_chart({"b.kreport": MISMATCH}, fmt="bracken")
+    stroke = "g => { var s = getComputedStyle(g.querySelector('rect')); return [s.stroke, s.strokeDasharray]; }"
+    plain = box(page, 2).evaluate(stroke)
+    assert plain == ["rgb(213, 94, 0)", "6px, 3px"]
+    page.evaluate("App.set({selectedLine: 2})")
+    assert "selected" in box(page, 2).get_attribute("class")
+    assert box(page, 2).evaluate(stroke) == plain
+    box(page, 1, "unaccounted").focus()
+    assert box(page, 1, "unaccounted").evaluate(stroke) == plain
+    box(page, 2).focus()
+    assert box(page, 2).evaluate(stroke) == plain
+
+
+def test_zero_count_rows_that_are_not_drawn_are_stated(open_chart):
+    page = open_chart({"z.kreport": ZERO_CHILDREN})
+    assert box(page, 3).count() == 1
+    assert box(page, 2, "small").count() == 0  # zero height: not drawn, not enlarged
+    note = page.locator("#icicle-note").inner_text()
+    assert "2 listed rows are not drawn here because the count is 0" in note
+    assert "2 rows directly below it with a count of 0 not drawn" in box(page, 2).locator("title").text_content()
+    page.evaluate("App.set({focusLine: 4})")
+    assert "The focused row and every row below it have a count of 0." in page.locator("#icicle-note").inner_text()
+
+
 def test_small_box_with_a_mismatch_carries_the_warning_class(open_chart):
     page = open_chart({"b.kreport": SMALL_OVER}, fmt="bracken")
     small = box(page, 1, "small")
@@ -303,6 +334,7 @@ def test_all_zero_report(open_chart):
     body = page.locator("body").inner_text()
     assert "NaN" not in body and "Infinity" not in body
     assert "Every count in this report is 0" in body
+    assert "2 listed rows are not drawn here because the count is 0" in body
 
 
 def test_hostile_names_appear_as_text(open_chart):
