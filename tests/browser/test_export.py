@@ -245,6 +245,45 @@ def test_caption_lines_fit_inside_the_image(open_chart, browser, tmp_path):
         assert x >= 0 and y >= 0 and x + bw <= w and y + bh <= h
 
 
+# Bracken: seven-digit counts, so count and "children exceed" lines are long; A is exceeded by 1,234,567.
+BIG = ("100.00\t4938268\t0\tR\t1\troot\n"
+       "25.00\t1234567\t0\tG\t10\t  A\n"
+       "50.00\t2469134\t2469134\tS\t11\t    B\n"
+       "75.00\t3703701\t3703701\tG\t20\t  C\n")
+
+
+@pytest.mark.parametrize("family", ["Verdana", "Arial", "monospace", "Courier New"])
+def test_labels_stay_inside_their_boxes_in_another_font(open_chart, browser, tmp_path, family):
+    page = open_chart({"big.bracken": BIG}, fmt="bracken")
+    page.set_viewport_size({"width": 686, "height": 800})
+    page.evaluate("App.set({columns: 3})")
+    labels = page.evaluate("() => Array.from(document.querySelectorAll('#icicle g[data-kind] text'))"
+                           ".map(t => t.textContent)")
+    assert "children exceed this clade by 1,234,567" in labels
+    f = tmp_path / "figure.svg"
+    f.write_bytes(page.evaluate("Export.svg()").encode("utf-8"))
+    doc = browser.new_page()
+    try:
+        doc.goto(f.as_uri())
+        out = doc.evaluate("""(family) => {
+            document.querySelectorAll('text').forEach(t => { t.style.fontFamily = family; });
+            var root = document.documentElement, W = Number(root.getAttribute('width'));
+            var inBoxes = Array.from(document.querySelectorAll('g[data-kind] text')).map(t => {
+                var clip = t.closest('svg:not(:root)'), b = t.getBBox();
+                return [t.textContent, b.x + b.width, Number(clip.getAttribute('width'))];
+            });
+            var caption = Array.from(document.querySelectorAll('#caption text')).map(t => {
+                var b = t.getBBox(); return [t.textContent, b.x + b.width, W];
+            });
+            return inBoxes.concat(caption);
+        }""", family)
+    finally:
+        doc.close()
+    assert len(out) > 10
+    for text, right, width in out:
+        assert right <= width + 0.5, (family, text, right, width)
+
+
 # ---- PNG ------------------------------------------------------------------
 
 def test_png_is_drawn_at_twice_the_size(open_chart):

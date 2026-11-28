@@ -33,6 +33,15 @@ var Export = (function () {
       if (v && v !== INITIAL[p]) parts.push(p + ": " + localUrl(v));
     });
     to.setAttribute("style", parts.join("; "));
+    if (from.localName === "text") fixLength(to, from.getComputedTextLength());
+  }
+
+  // A viewer may draw the text in another font. Fixing each line's length to its width here
+  // keeps a wider font from running past a box edge, where the clip would cut off digits.
+  function fixLength(text, width) {
+    if (!(width > 0)) return;
+    text.setAttribute("textLength", width.toFixed(2));
+    text.setAttribute("lengthAdjust", "spacingAndGlyphs");
   }
 
   function clean(el) {
@@ -158,6 +167,8 @@ var Export = (function () {
     var box = svg.viewBox.baseVal, W = box.width, H = box.height;
     var body = getComputedStyle(document.body), family = getComputedStyle(svg).fontFamily;
     var lines = wrap(captionParagraphs(svg), W - 2 * PAD, CAPTION_PX + "px " + family);
+    var ctx = document.createElement("canvas").getContext("2d");
+    ctx.font = CAPTION_PX + "px " + family;
     var total = H + 2 * PAD + lines.length * CAPTION_LINE;
     var ns = svg.namespaceURI;
     function el(tag, attrs) {
@@ -176,6 +187,7 @@ var Export = (function () {
       var t = el("text", { x: String(PAD), y: String(H + PAD + 12 + k * CAPTION_LINE),
                            style: "fill: " + body.color + "; font-size: " + CAPTION_PX + "px; font-family: " + family });
       t.textContent = text;
+      fixLength(t, ctx.measureText(text).width);
       cap.appendChild(t);
     });
     copy.appendChild(cap);
