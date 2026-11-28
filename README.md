@@ -53,10 +53,10 @@ taxachitra chart --format {kraken2,bracken} -o PATH|- [--names A,B,...] [--json 
 | Option | Meaning |
 |---|---|
 | `--format` | Required. Applies to every file in the run. |
-| `--json PATH` | Write a JSON summary (`format_version` 1) to a new or regular file, or to stdout with `-`. `chart` writes the summary `check` writes; a report with a count above 2^53 - 1, which the chart cannot hold exactly, is listed there with the error `count_too_large`. |
+| `--json PATH` | Write a JSON summary (`format_version` 1) to a new or regular file, or to stdout with `-`. `chart` writes the summary `check` writes; a report with a count, a taxid or a total above 2^53 - 1, which the chart cannot hold exactly, is listed there with the error `count_too_large`. |
 | `--quiet` | Print errors, plus one warning count line for each file with warnings. |
 | `-o PATH` | `chart` only, required. Write the HTML to a new or regular file, or to stdout with `-`. It must not be an input or the `--json` file, and `-o -` cannot be combined with `--json -`. The file is complete or untouched. |
-| `--names A,B,...` | `chart` only. Sample names, one per file, separated by commas (so a name cannot contain a comma). By default the file name without its directory; two samples with the same name are a usage error, so the same file twice needs `--names`. |
+| `--names A,B,...` | `chart` only. Sample names, one per file, separated by commas (so a name cannot contain a comma). By default the file name without its directory; two samples with the same name are a usage error, so the same file twice needs `--names`. So are two names that differ only by a tab, carriage return or line feed in place of a space, because the cross-sample TSV writes those characters as spaces. |
 
 | Exit status | Meaning |
 |---|---|
@@ -76,7 +76,7 @@ A report written by Bracken need not add up: in the sample report shipped with B
 One HTML file with every report row embedded and no external reference; a content security policy forbids network loading. It shows:
 
 - a header per sample: total with its unit (Kraken2: fragments; Bracken: count, Bracken estimate), unclassified count and percentage, the check result with its warnings, the file's SHA-256 and the tool version;
-- an icicle chart, all ranks shown, six columns by default; click or Enter zooms, a breadcrumb returns, arrow keys move between boxes. Direct counts, boxes too thin to draw (merged as "k smaller taxa") and, for Bracken, "unaccounted" counts and "children exceed this clade" marks are drawn and labelled where they fit;
+- an icicle chart, all ranks shown, six columns by default; click or Enter zooms, a breadcrumb returns, arrow keys move between boxes. Direct counts, boxes too thin to draw (merged as "k smaller taxa") and, for Bracken, "unaccounted" counts and "children exceed this clade" marks (worded "direct + children exceed" when the row's direct count is part of the excess) are drawn and labelled where they fit;
 - a "main ranks only" switch that states how many rows it hides and shows their counts in the nearest shown ancestor;
 - details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings;
 - a table of every row of the current sample, sortable and searchable (part of a name, ignoring case, or an exact taxid); search also marks matches in the chart;
@@ -91,15 +91,16 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 - Samples are joined by taxid. Reports made with different databases or taxonomies may use the same taxid for different taxa.
 - In the cross-sample table, a renamed ancestor flags every descendant, because a lineage is compared by its ancestors' names.
 - The colour of a taxon follows its phylum in that sample's own report, so it can differ between samples; six colours are shared among all phyla, so two phyla can have the same colour.
-- The sample TSV does not state the unit of its counts.
-- Text that does not fit a box is shortened with "…" or left out; a narrow box can show a count cut short. The full numbers are in the box's tooltip, the details and the table.
+- Neither TSV states the unit of its counts. The Bracken unit, shown as "count (Bracken estimate)", has not been verified.
+- Taxon names in both TSVs, and sample names in the cross-sample TSV's head, are written unquoted and unchanged, except that a tab, carriage return or line feed becomes a space. Read the files with quoting turned off (pandas `quoting=3`, R `quote=""`). A spreadsheet program may run a name that starts with `=`, `+`, `-` or `@` as a formula.
+- Label widths are measured in the page's font. A name that does not fit a box is shortened with "…"; a line with a number (a count and percentage, a remainder or merged-block label, a mismatch) is shown whole or left out. The full number of any box is in its tooltip; a row's counts are also in the details and the table; the sums of merged blocks are only in the tooltip.
 - The exported SVG fixes the length of each text line. A viewer that ignores that length and uses a wider font may clip the text.
 - Only headless Chromium has been tested.
 - The largest inputs tested are those under [Measurements](#measurements): 1 sample of 100,000 rows and 50 samples of 5,000 rows, synthetic. Real reports tested: Bracken's sample report and two Kraken2 v2.0.8_beta reports ([docs/research.md](docs/research.md), section 11).
 
 ## Measurements
 
-Measured 2026-11-28 with `tests/measure_chart.py` on synthetic Kraken2 reports (a complete tree with branching 5; the script's docstring gives the shape and what each timing includes). Each value is the median of 5 runs, with the range. One machine: Intel Core i5-13500H (12 cores, 16 threads), 15.7 GiB RAM, SSD, Windows 11 (10.0.26200), Python 3.13.14, Playwright 1.65.2, Chromium headless shell 159.0.8154.6.
+Measured 2026-11-28 at commit `bb69565` with `tests/measure_chart.py` on synthetic Kraken2 reports (a complete tree with branching 5; the script's docstring gives the shape and what each timing includes). The 50-sample input lists the same 5,000 taxids, with the same names, in every sample, so no taxid is flagged; only the counts differ. Each value is the median of 5 runs, with the range. One machine: Intel Core i5-13500H (12 cores, 16 threads), 15.7 GiB RAM, SSD, Windows 11 (10.0.26200), Python 3.13.14, Playwright 1.65.2, Chromium headless shell 159.0.8154.6.
 
 ```powershell
 .venv\Scripts\python.exe tests\measure_chart.py
@@ -107,16 +108,16 @@ Measured 2026-11-28 with `tests/measure_chart.py` on synthetic Kraken2 reports (
 
 | | 1 sample x 100,000 rows | 50 samples x 5,000 rows |
 |---|---|---|
-| Input | 4.6 MB | 10.2 MB |
-| HTML file | 4,654,622 bytes (4.4 MiB) | 10,390,874 bytes (9.9 MiB) |
-| Writing, inside `main()` | 0.991 s (0.926-1.04) | 2.22 s (1.96-4.67) |
-| Writing, whole process, including Python start-up | 1.29 s (1.21-1.32) | 2.68 s (2.33-5.34) |
-| Writer peak working set | 99.3 MiB (96.9-100) | 201 MiB (199-202) |
-| First chart in Chromium (until the first box exists) | 0.267 s (0.218-1.24) | 0.287 s (0.253-1.43) |
-| Zoom | 27.5 ms (24.6-29.5) | 27.3 ms (21.2-32.4) |
-| Opening the cross-sample tab | - | 222 ms (194-231) |
+| Input | 4,640,853 bytes (4.4 MiB) | 10,163,141 bytes (9.7 MiB) |
+| HTML file | 4,657,409 bytes (4.4 MiB) | 10,393,661 bytes (9.9 MiB) |
+| Writing, inside `main()` | 0.761 s (0.755-0.791) | 1.87 s (1.85-2.93) |
+| Writing, whole process, including Python start-up | 0.988 s (0.967-1.02) | 2.20 s (2.15-3.28) |
+| Writer peak working set | 100 MiB (99.9-100) | 202 MiB (202-203) |
+| First chart in Chromium (page load, which includes the first render, plus one driver round trip) | 0.233 s (0.225-1.24) | 0.253 s (0.240-1.37) |
+| Zoom | 25.7 ms (23.5-27.0) | 23.2 ms (21.9-23.5) |
+| Opening the cross-sample tab | - | 212 ms (196-232) |
 
-Zoom and the cross-sample tab are timed until the next frame after the click. The first run was the slowest for the first chart (1.24 s and 1.43 s) and for the 50-sample write; later runs were close to the median. The same script with `--writer-only` under WSL 2 (Ubuntu 24.04.1, Python 3.12.3) on the same machine gave medians of 0.803 s inside `main()` and 94.2 MiB (`ru_maxrss`) for one sample, 1.95 s and 198 MiB for 50 samples. These numbers say nothing about other machines or browsers.
+Zoom and the cross-sample tab are timed until the next frame after the click. The first run was the slowest for the first chart (1.24 s and 1.37 s) and for the 50-sample write (2.93 s inside `main()`); later runs were close to the median. The same script with `--writer-only` under WSL 2 (Ubuntu 24.04.1, Python 3.12.3) on the same machine, at the same commit, gave medians of 0.792 s inside `main()` and a peak of 94.3 MiB (VmHWM, the process's own peak resident set) for one sample, 1.95 s and 198 MiB for 50 samples; the browser was not measured there. These numbers say nothing about other machines or browsers.
 
 ## Not supported
 
@@ -124,7 +125,7 @@ Eight-column `--report-minimizer-data` reports, `--use-mpa-style` reports, Brack
 
 ## Testing
 
-Tested with Python 3.13 on Windows and Python 3.12 on Linux. The automated tests use synthetic data. Two real Kraken2 v2.0.8_beta reports and Bracken's sample report were also run by hand; see section 11 of [docs/research.md](docs/research.md).
+Tested with Python 3.13 on Windows and Python 3.12 on Linux (WSL 2). On Linux the browser tests were skipped: Playwright is not installed there. The automated tests use synthetic data. Two real Kraken2 v2.0.8_beta reports and Bracken's sample report were also run by hand; see section 11 of [docs/research.md](docs/research.md).
 
 ```bash
 python3 -m pip install pytest

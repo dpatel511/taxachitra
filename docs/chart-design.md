@@ -148,14 +148,19 @@ Visual styling, palette values, label truncation, how the table copes with many 
 
 As built on 2026-11-28:
 
-- Colour follows the phylum-level ancestor in each sample's own report, so a taxid whose lineage differs between samples can change colour (the cross-sample table flags such a taxid). Six colours are shared among all phyla.
-- Box labels carry no unit; the unit is in the header, the note above the chart, each box's tooltip and the details. Label lines that do not fit a box are left out, and names are shortened with "…".
+- Colour follows the taxid of the phylum-level ancestor in each sample's own report, so a taxid can change colour between samples. The cross-sample table flags a taxid whose own name or rank, or whose ancestors' names, differ; it does not flag one whose ancestor has another taxid or rank under the same name, although its colour can differ. Six colours are shared among all phyla.
+- Top-level rows are ordered like children, by clade count, largest first, so unclassified and root can swap places between samples.
+- The number of columns is limited to 1 to 20.
+- Box labels carry no unit; the unit is in the header, the note above the chart, each box's tooltip and the details. Label widths are measured in the page's font. A line that carries a number (count and percentage, a remainder or merged-block label, a mismatch) is shown whole or left out; only a name is shortened, with "…" inside the box.
+- The mark is "children exceed this clade by n" only when the excess holds no direct count. n is direct plus children minus the clade count, so when the row has a direct count the mark reads "direct + children exceed this clade by n"; the same holds for the hidden-level and merged-block forms. Where a report does not add up, the note says a box is drawn tall enough to hold its direct count and its children.
+- The current-sample table has a Line column (the report line) as well as the columns listed above.
 - Search matches part of a name, ignoring case, or a taxid exactly. It filters the cross-sample table too.
 - The cross-sample tab, and its TSV export, appear only when the file holds more than one sample.
 - In the cross-sample TSV, the differing names or ranks of a flagged taxid are joined with "; " in sample order, so the name column can hold more than one name.
 - A lineage is compared by its ancestors' names, so renaming one ancestor flags every taxid below it.
 - The percentage of parent is over the report's own parent row, also when the main-ranks view hides that row.
-- `chart --json` writes `check`'s summary, plus a `count_too_large` problem for a report that has one.
+- `chart --json` does not write "exactly the summary `check` writes" (Command): for a report with a count, a taxid or a total above 2^53 - 1 it adds a `count_too_large` problem. The Command section names only counts and totals; taxids are included because the page joins samples and keeps the selection by taxid, and a larger taxid would be changed there.
+- Two `--names` values that differ only by a tab, carriage return or line feed in place of a space are a usage error, because the cross-sample TSV writes those characters as spaces and would give both samples the same column names.
 
 ## Known limits
 
