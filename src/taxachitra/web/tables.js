@@ -11,7 +11,8 @@ var Tables = (function () {
   var body = document.querySelector("#rows tbody");
   var lowerCache = new WeakMap(), sortCache = new WeakMap();
   // current: the line of the row last focused in the table, or null.
-  var shown = { key: null, rows: [], total: 0, selected: null, current: null };
+  // from: index in rows of the first drawn row.
+  var shown = { key: null, rows: [], total: 0, selected: null, current: null, from: 0 };
 
   function byId(id) { return document.getElementById(id); }
 
@@ -145,21 +146,36 @@ var Tables = (function () {
     return tr;
   }
 
-  // Roving tabindex: exactly one drawn row is reachable with Tab (the row last focused, else
-  // the selected row, else the first drawn row); arrow keys move between rows. Bounded by the
-  // drawn rows.
+  // Roving tabindex: exactly one drawn row is reachable with Tab, so that one Tab leaves the
+  // table; arrow keys move between rows. The tab stop is, in order: the row that has DOM focus;
+  // the row last focused, or else the selected row, if wholly visible; the first row wholly
+  // below the sticky head; the first drawn row. Entering the table with Tab then does not
+  // scroll it. Bounded by the drawn rows.
   function setTabRow() {
     var trs = body.querySelectorAll("tr[data-line]"), pick = null, i, l;
-    for (i = 0; i < trs.length && pick === null; i++) {
-      l = Number(trs[i].getAttribute("data-line"));
-      if (l === shown.current) pick = trs[i];
+    var head = body.parentNode.tHead.offsetHeight;
+    var low = wrap.scrollTop + head, high = wrap.scrollTop + wrap.clientHeight;
+    function visible(k) {
+      var top = head + (shown.from + k) * ROW_H;
+      return top >= low && top + ROW_H <= high;
     }
-    for (i = 0; i < trs.length && pick === null; i++) {
-      l = Number(trs[i].getAttribute("data-line"));
-      if (l === shown.selected) pick = trs[i];
-    }
+    for (i = 0; i < trs.length && pick === null; i++) if (trs[i] === document.activeElement) pick = trs[i];
+    [shown.current, shown.selected].forEach(function (want) {
+      for (i = 0; i < trs.length && pick === null && want !== null; i++) {
+        l = Number(trs[i].getAttribute("data-line"));
+        if (l === want && visible(i)) pick = trs[i];
+      }
+    });
+    for (i = 0; i < trs.length && pick === null; i++) if (visible(i)) pick = trs[i];
     if (pick === null && trs.length) pick = trs[0];
     for (i = 0; i < trs.length; i++) trs[i].setAttribute("tabindex", trs[i] === pick ? "0" : "-1");
+  }
+
+  var drawing = false;
+
+  // Called when focus leaves the rows: the tab stop moves to a row in view.
+  function left() {
+    if (!drawing) setTabRow();
   }
 
   // Called when a table row receives DOM focus.
@@ -180,13 +196,18 @@ var Tables = (function () {
     frag.appendChild(spacer(from * ROW_H));
     for (var i = from; i < to; i++) frag.appendChild(rowEl(rows[i], shown.total, shown.selected));
     frag.appendChild(spacer((rows.length - to) * ROW_H));
+    // Removing a focused row fires focusout; its handler must not read layout while the body
+    // is half empty, which would clamp the scroll position.
+    drawing = true;
     while (body.firstChild) body.removeChild(body.firstChild);
     body.appendChild(frag);
-    setTabRow();
+    drawing = false;
+    shown.from = from;
     if (keep !== null) {
       var tr = body.querySelector('tr[data-line="' + keep + '"]');
       if (tr) tr.focus({ preventScroll: true });
     }
+    setTabRow();  // after focus is restored, which it keeps as the tab stop
   }
 
   function renderSample(state) {
@@ -233,5 +254,5 @@ var Tables = (function () {
   }
 
   return { renderSample: renderSample, matches: matches, test: test, drawWindow: drawWindow, step: step,
-           focused: focused, nextSort: nextSort, keys: KEYS };
+           focused: focused, left: left, nextSort: nextSort, keys: KEYS };
 })();

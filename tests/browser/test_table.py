@@ -305,6 +305,78 @@ def test_one_tab_leaves_the_table(open_chart):
     assert not in_table_body(page)
 
 
+def scroll_table(page, top):
+    page.evaluate("""async top => {
+        document.getElementById('rows-wrap').scrollTop = top;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }""", top)
+
+
+def visible_rows(page):
+    """Lines of the rows wholly visible in the table, below its sticky head."""
+    return page.evaluate("""() => {
+        var w = document.getElementById('rows-wrap').getBoundingClientRect();
+        var h = document.querySelector('#rows thead th').getBoundingClientRect().bottom;  // sticky
+        return Array.from(document.querySelectorAll('#rows tbody tr[data-line]')).filter(tr => {
+            var r = tr.getBoundingClientRect();
+            return r.top >= h - 0.5 && r.bottom <= w.bottom + 0.5;
+        }).map(tr => Number(tr.dataset.line));
+    }""")
+
+
+@pytest.mark.parametrize("top", [400, 700, 20010])
+@pytest.mark.parametrize("backwards", [False, True], ids=["tab", "shift-tab"])
+def test_tab_into_a_scrolled_table_stays_in_view(open_chart, top, backwards):
+    page = open_chart({"big.kreport": many_rows(2000)})
+    page.click('#rows tr[data-line="5"]')  # last focused and selected, then scrolled away
+    page.evaluate("""() => { var b = document.createElement('button');
+        b.id = 'after-table'; b.textContent = 'after';
+        document.getElementById('sample-table').appendChild(b); }""")
+    scroll_table(page, top)
+    seen = visible_rows(page)
+    assert 5 not in seen
+    if backwards:
+        page.locator("#after-table").focus()
+        page.keyboard.press("Shift+Tab")
+    else:
+        page.locator("#head-direct").focus()
+        page.keyboard.press("Tab")
+    line = page.evaluate("document.activeElement.tagName === 'TR' ? Number(document.activeElement.dataset.line) : null")
+    assert line in seen
+    assert abs(page.evaluate("document.getElementById('rows-wrap').scrollTop") - top) < 24
+
+
+def test_tab_after_clicking_a_row_and_wheel_scrolling_stays_in_view(open_chart):
+    page = open_chart({"big.kreport": many_rows(2000)})
+    page.locator("#rows-wrap").scroll_into_view_if_needed()
+    page.click('#rows tr[data-line="5"]')
+    box = page.locator("#rows-wrap").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 5000)
+    for _ in range(50):  # the wheel scrolls smoothly; wait until it has settled
+        before = page.evaluate("document.getElementById('rows-wrap').scrollTop")
+        page.wait_for_timeout(50)
+        if before > 3000 and page.evaluate("document.getElementById('rows-wrap').scrollTop") == before:
+            break
+    scroll_table(page, page.evaluate("document.getElementById('rows-wrap').scrollTop"))
+    top = page.evaluate("document.getElementById('rows-wrap').scrollTop")
+    seen = visible_rows(page)
+    page.keyboard.press("Tab")
+    line = page.evaluate("document.activeElement.tagName === 'TR' ? Number(document.activeElement.dataset.line) : null")
+    assert line in seen
+    assert abs(page.evaluate("document.getElementById('rows-wrap').scrollTop") - top) < 24
+
+
+def test_tab_reaches_the_selected_row_when_it_is_in_view(open_chart):
+    page = open_chart({"big.kreport": many_rows(2000)})
+    page.evaluate("App.set({selectedLine: 30})")
+    scroll_table(page, 24 * 20)
+    assert 30 in visible_rows(page)
+    page.locator("#head-direct").focus()
+    page.keyboard.press("Tab")
+    assert page.evaluate("Number(document.activeElement.dataset.line)") == 30
+
+
 def test_exactly_one_row_is_reachable_with_tab(open_chart):
     page = open_chart({"a.kreport": many_rows(2000), "b.kreport": BASIC})
     assert tab_rows(page) == [1]

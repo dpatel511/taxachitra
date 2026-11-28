@@ -176,6 +176,9 @@ var App = (function () {
       var tr = e.target.closest ? e.target.closest("tr[data-line]") : null;
       if (tr) Tables.focused(tr);
     });
+    table.tBodies[0].addEventListener("focusout", function (e) {
+      if (!e.relatedTarget || !table.tBodies[0].contains(e.relatedTarget)) Tables.left();
+    });
     document.getElementById("rows-wrap").addEventListener("scroll", Tables.drawWindow);
     window.addEventListener("resize", render);
   }
