@@ -4,7 +4,7 @@
 var View = (function () {
   "use strict";
 
-  var UNITS = { kraken2: "fragments", bracken: "count (Bracken estimate)" };
+  var UNITS = { kraken2: "fragments", bracken: "count (Bracken estimate)", metaphlan: "relative abundance (%)" };
   // Okabe-Ito colours (Okabe and Ito 2008, "Color Universal Design"), without black and
   // without vermillion, which is kept for the warning style.
   var PALETTE = ["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#CC79A7"];
@@ -28,6 +28,18 @@ var View = (function () {
   var ALL_ZERO = "Every count in this report is 0; the boxes have no height.";
   var FOCUS_ZERO = "The focused row and every row below it have a count of 0.";
   var TOTAL_ZERO = "The report total (the sum of the top-level rows) is 0, so no percentage of the total is computed.";
+  // MetaPhlAn: values are relative abundances as written in the file, never counts.
+  var MPA_UNEVEN = "Where the file does not add up, a box is drawn tall enough to hold the rows beneath it; " +
+    "its labels keep the file's values.";
+  var MPA_HEIGHT = "Box height: relative abundance (%).";
+  var MPA_ALL_ZERO = "Every value in this file is 0; the boxes have no height.";
+  var MPA_FOCUS_ZERO = "The focused row and every row below it have a value of 0.";
+  var MPA_PLACEHOLDERS = "Dashed boxes marked \"no row in this file\" are groups the file implies but does " +
+    "not list; they show no value and are drawn as tall as the rows beneath them.";
+  var MPA_NOTE = "Values are the relative abundances written in the file, shown as written. MetaPhlAn computes " +
+    "them as shares of the sample, so no percentage of a total is recomputed; shares of a parent are computed. " +
+    "A profile holds no evidence that a hit is correct.";
+  var cur = null;  // the sample being drawn
 
   function byId(id) { return document.getElementById(id); }
 
@@ -59,6 +71,13 @@ var View = (function () {
 
   function unit() { return UNITS[App.data.format]; }
 
+  function mpa() { return App.data.format === "metaphlan"; }
+
+  // A computed amount: a sum or difference of report values.
+  function amount(n) { return mpa() ? Model.format(n, cur.scale) : num(n); }
+
+  function whereText(w) { return (w.line === null ? "whole file: " : "line " + w.line + ": ") + w.message; }
+
   // Colour key of every row in one pass in file order: the taxid of the phylum-level
   // (rank P) row on its lineage, else of its highest ancestor that is not a root-level
   // (R, R1, ...) or unclassified row. The hue depends only on that taxid.
@@ -67,11 +86,13 @@ var View = (function () {
     if (keys) return keys;
     var phylum = {}, top = {};
     keys = {};
+    // MetaPhlAn: the phylum is rank p and rows are identified by their clade name.
+    var phylumRank = mpa() ? "p" : "P";
     tree.order.forEach(function (n) {
-      var p = n.parent;
-      phylum[n.line] = n.rank === "P" ? n.taxid : (p ? phylum[p.line] : null);
-      var rootish = n.rank === "U" || n.rank.charAt(0) === "R";
-      top[n.line] = p && top[p.line] !== null ? top[p.line] : (rootish ? null : n.taxid);
+      var p = n.parent, id = mpa() ? n.key : n.taxid;
+      phylum[n.line] = n.rank === phylumRank ? id : (p ? phylum[p.line] : null);
+      var rootish = n.rank === "U" || (!mpa() && n.rank.charAt(0) === "R");
+      top[n.line] = p && top[p.line] !== null ? top[p.line] : (rootish ? null : id);
       keys[n.line] = phylum[n.line] !== null ? phylum[n.line] : top[n.line];
     });
     colourCache.set(tree, keys);
@@ -81,6 +102,11 @@ var View = (function () {
   function hue(tree, line) {
     var key = colourKeys(tree)[line];
     if (key === null || key === undefined) return tree.byLine[line].rank === "U" ? UNCLASSIFIED : NEUTRAL;
+    if (typeof key === "string") {  // FNV-1a of a MetaPhlAn clade name
+      var h = 2166136261;
+      for (var i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+      key = h >>> 0;
+    }
     return PALETTE[(Math.imul(key, 0x9E3779B1) >>> 0) % PALETTE.length];
   }
 
@@ -94,25 +120,48 @@ var View = (function () {
       data.samples.forEach(function (x, i) { select.appendChild(html("option", x.name, { value: String(i) })); });
     }
     select.value = String(state.sampleIndex);
-    var total = byId("total");
-    total.textContent = num(s.total);
+    var total = byId("total"), m = mpa();
+    byId("total-label").textContent = m ? "sum of top-level rows:" : "Total:";
+    total.textContent = m ? Model.format(s.total, s.scale) + "%" : num(s.total);
     total.setAttribute("data-value", String(s.total));
-    byId("unit").textContent = unit();
+    byId("unit").textContent = m ? "" : unit();
     var unc = byId("unclassified");
     if (s.unclassified === null) {
-      unc.textContent = "no unclassified row in this report";
+      unc.textContent = "no unclassified row in this " + (m ? "file" : "report");
       unc.removeAttribute("data-value");
+    } else if (m) {
+      var u0 = App.tree(state.sampleIndex).roots.filter(function (r) { return r.rank === "U"; })[0];
+      unc.textContent = u0.text + " " + unit();
+      unc.setAttribute("data-value", String(s.unclassified));
     } else {
       unc.textContent = num(s.unclassified) + " " + unit() + ", " + pct(s.unclassified, s.total) + " of total";
       unc.setAttribute("data-value", String(s.unclassified));
     }
-    var check = byId("check"), n = s.warnings.length;
-    check.querySelector("summary").textContent = s.lines.used + " of " + s.lines.total + " lines used" +
-      (s.lines.blank ? " (" + s.lines.blank + " blank)" : "") + ", " + n + (n === 1 ? " warning" : " warnings");
+    var check = byId("check"), n = s.warnings.length, counted = [];
+    if (s.lines.header) counted.push(s.lines.header + " header lines");
+    if (s.lines.blank) counted.push(s.lines.blank + " blank");
+    var summary = s.lines.used + " of " + s.lines.total + " lines used" +
+      (counted.length ? " (" + counted.join(", ") + ")" : "") + ", " + n + (n === 1 ? " warning" : " warnings");
+    if (m && s.placeholders) summary += "; " + s.placeholders +
+      (s.placeholders === 1 ? " group with no row in this file" : " groups with no row in this file");
+    if (m && s.rounding.rows) summary += "; " + s.rounding.rows + (s.rounding.rows === 1 ? " row differs" : " rows differ") +
+      " from the rows beneath them by rounding only (largest " + s.rounding.max + ")";
+    check.querySelector("summary").textContent = summary;
     var list = check.querySelector("ul");
     clear(list);
-    s.warnings.forEach(function (w) { list.appendChild(html("li", "line " + w.line + ": " + w.message)); });
+    s.warnings.forEach(function (w) { list.appendChild(html("li", whereText(w))); });
     if (!n) list.appendChild(html("li", "No warnings."));
+    var source = byId("source"), said = [];
+    if (m) {
+      if (s.database) said.push("database line in the file: " + s.database);
+      if (s.reads_processed !== null) said.push(s.reads_processed + " reads processed (as stated in the file)");
+      if (s.sample_line) said.push("sample line in the file: " + s.sample_line.join(" "));
+    }
+    source.textContent = said.join("; ");
+    source.hidden = !said.length;
+    if (m) byId("pct-note").textContent = MPA_NOTE;
+    byId("main-ranks-label").hidden = m;
+    byId("hidden-count").hidden = m;
     byId("sha256").textContent = s.sha256;
     byId("version").textContent = data.tool_version;
     byId("columns").value = String(state.columns);
@@ -143,11 +192,29 @@ var View = (function () {
     return (withDirect ? "direct + children exceed " : "children exceed ") + what + " by " + num(n);
   }
 
+  // MetaPhlAn has no direct counts: the rows beneath a row exceed it, or part of it is in none of them.
   function mismatchLines(v) {
     var out = exceedLines(v);
-    if (v.unaccounted) out.push("unaccounted: " + num(v.unaccounted));
+    if (v.unaccounted) out.push("unaccounted: " + amount(v.unaccounted) + (mpa() ? " (above the rows beneath it)" : ""));
     if (v.hiddenUnaccounted) out.push("unaccounted at hidden levels: " + num(v.hiddenUnaccounted));
     return out;
+  }
+
+  // A MetaPhlAn taxon box: [short label, full title, value line].
+  function mpaTexts(b, v) {
+    var u = unit(), mark = isWarn(b, v) ? "! " : "", n = v.node;
+    if (n.placeholder) {
+      return [mark + v.name, v.name + " (rank " + v.rank + "): no row in this file\n" +
+        "a group the file implies but does not list; drawn as tall as the rows beneath it, with no value",
+        "no row in this file"];
+    }
+    var t = [v.name + " (rank " + v.rank + ", " + (n.taxid === null ? "no taxid" : "taxid " + n.taxid) +
+             ", line " + n.fileLine + ")", n.text + " " + u];
+    t = t.concat(mismatchLines(v));
+    if (n.status === "rounding") t.push("differs from the rows beneath it by rounding only (" + amount(n.checkDelta) + ")");
+    v.warnings.forEach(function (w) { t.push("warning, " + whereText(w)); });
+    if (b.more) t.push("more levels beyond the last column: zoom in, or add columns, to see them");
+    return [mark + v.name, t.join("\n"), n.text];
   }
 
   function isWarn(b, v) {
@@ -159,6 +226,7 @@ var View = (function () {
   // [short label, full title] of a box.
   function texts(b, v, total) {
     var u = unit(), mark = isWarn(b, v) ? "! " : "";
+    if (b.kind === "taxon" && mpa()) return mpaTexts(b, v);
     if (b.kind === "taxon") {
       var t = [v.name + " (rank " + v.rank + ", taxid " + v.taxid + ", line " + v.line + ")",
                "clade: " + num(v.clade) + " " + u + ", " + pct(v.clade, total) + " of total",
@@ -170,14 +238,18 @@ var View = (function () {
       return [mark + v.name, t.join("\n"), num(v.clade) + " (" + pct(v.clade, total) + ")"];
     }
     if (b.kind === "small") {
-      var head = b.count + (b.count === 1 ? " smaller taxon: " : " smaller taxa: ") + num(b.value);
+      var head = b.count + (b.count === 1 ? " smaller taxon: " : " smaller taxa: ") + amount(b.value);
       var s = [head + " " + u + " under " + v.name + ", merged because each is under 2 px high"];
-      var shown = b.lines.slice(0, 20).join(", ");
-      s.push("report lines: " + shown + (b.lines.length > 20 ? " and " + (b.lines.length - 20) + " more" : ""));
+      // Placeholder ids follow the file's last line; they are not report lines.
+      var fileLines = b.lines.filter(function (l) { return l <= cur.lines.total; });
+      var shown = fileLines.slice(0, 20).join(", ");
+      s.push("report lines: " + shown + (fileLines.length > 20 ? " and " + (fileLines.length - 20) + " more" : ""));
+      if (b.placeholders) s.push("and " + b.placeholders + (b.placeholders === 1 ? " group" : " groups") +
+        " with no row in this file (no value)");
       if (b.over || b.unaccounted) {
         var m = [];
-        if (b.over) m.push(exceed(b.overDirect, "their clade", b.over));
-        if (b.unaccounted) m.push("unaccounted: " + num(b.unaccounted));
+        if (b.over) m.push(mpa() ? "rows beneath exceed them by " + amount(b.over) : exceed(b.overDirect, "their clade", b.over));
+        if (b.unaccounted) m.push("unaccounted: " + amount(b.unaccounted));
         s.push("in these merged rows themselves" +
           (b.atHidden ? ", and in rows at hidden levels folded into them (not other rows further below): "
                       : " (not rows further below): ") + m.join("; "));
@@ -187,11 +259,12 @@ var View = (function () {
     var label = {
       "direct": "direct: ", "hidden-direct": "at hidden levels: ",
       "unaccounted": "unaccounted: ", "hidden-unaccounted": "unaccounted at hidden levels: "
-    }[b.kind] + num(b.value);
+    }[b.kind] + amount(b.value);
     var why = {
       "direct": "assigned to " + v.name + " itself, not to a row below it",
       "hidden-direct": "direct counts of rows at hidden levels under " + v.name,
-      "unaccounted": "the clade count of " + v.name + " is above its direct count plus its children; the report does not add up here",
+      "unaccounted": mpa() ? "the value of " + v.name + " is above the sum of the rows beneath it; the file does not add up here"
+                           : "the clade count of " + v.name + " is above its direct count plus its children; the report does not add up here",
       "hidden-unaccounted": "rows at hidden levels under " + v.name + " have clade counts above their direct count plus children; the report does not add up here"
     }[b.kind];
     return [mark + label, label + " " + u + "\n" + why, null];
@@ -200,7 +273,8 @@ var View = (function () {
   // Lines for a box whose direct count and children exceed it, here or at a hidden level.
   function exceedLines(v) {
     var out = [];
-    if (v.over) out.push(exceed(v.overDirect, "this clade", v.over));
+    if (v.over && mpa()) out.push("rows beneath exceed it by " + amount(v.over));
+    else if (v.over) out.push(exceed(v.overDirect, "this clade", v.over));
     if (v.hiddenOver) out.push(exceed(v.hiddenOverDirect, "a hidden level", v.hiddenOver));
     return out;
   }
@@ -230,16 +304,18 @@ var View = (function () {
     var kind = b.kind, warn = isWarn(b, v);
     var match = query !== "" && kind === "taxon" && Tables.matches(v, query);
     var cls = "box " + kind + (REMAINDER[kind] ? " remainder" : "") + (warn ? " warn" : "") +
+      (kind === "taxon" && v.node.placeholder ? " placeholder" : "") +
       (kind === "taxon" && b.line === selected ? " selected" : "") + (match ? " match" : "");
-    var g = svgEl("g", { "data-line": String(b.line), "data-kind": kind, "data-value": String(b.value),
-                         tabindex: "0", "class": cls });
+    var g = svgEl("g", { "data-line": String(b.line), "data-kind": kind, tabindex: "0", "class": cls });
+    if (b.value !== null) g.setAttribute("data-value", String(b.value));  // a placeholder has no value
     if (kind === "taxon" && b.over > 0) g.setAttribute("data-over", String(b.over));
     if (b.more) g.setAttribute("data-more", "true");
     if (match) g.setAttribute("data-match", "true");
     g.style.setProperty("--hue", kind === "small" ? SMALL : hue(tree, b.line));
     var t = texts(b, v, total);
     var zeros = kind === "taxon" ? zeroUnder[b.line] || 0 : 0;
-    if (zeros) t[1] += "\n" + zeros + (zeros === 1 ? " row below it has" : " rows below it have") + " a count of 0 and no box";
+    if (zeros) t[1] += "\n" + zeros + (zeros === 1 ? " row below it has" : " rows below it have") +
+      (mpa() ? " a value of 0 and no box" : " a count of 0 and no box");
     if (match) t[1] += "\nmatches the search";
     var title = svgEl("title", {});
     title.textContent = t[1];
@@ -345,18 +421,20 @@ var View = (function () {
     });
     svg.appendChild(frag);
     var uneven = s.warnings.some(function (w) { return w.code === "clade_mismatch"; });
+    var m = mpa();
     var zeroText = notDrawn ? " " + notDrawn + (notDrawn === 1 ? " listed row has" : " listed rows have") +
-      " a count of 0 and no box." : "";
+      (m ? " a value of 0 and no box." : " a count of 0 and no box.") : "";
     // Drawn sizes, not the total, tell whether boxes have height: in a Bracken report a total of 0
     // can still have rows whose direct count is above 0. A focused box is drawn at full height.
     var shownSize = 0;
     if (focus) shownSize = focus.size;
     else view.roots.forEach(function (r) { shownSize += r.size; });
-    var height = HEIGHT, lead = "", plain = shownSize > 0;
-    if (!plain) height = focus ? FOCUS_ZERO : ALL_ZERO;
+    var height = m ? MPA_HEIGHT : HEIGHT, lead = "", plain = shownSize > 0;
+    if (!plain) height = m ? (focus ? MPA_FOCUS_ZERO : MPA_ALL_ZERO) : (focus ? FOCUS_ZERO : ALL_ZERO);
     else if (s.total === 0) lead = TOTAL_ZERO;
     var note = plain
-      ? (lead ? lead + " " : "") + height + " Unit: " + unit() + "." + (uneven ? " " + UNEVEN : "") +
+      ? (lead ? lead + " " : "") + height + (m ? "" : " Unit: " + unit() + ".") +
+        (uneven ? " " + (m ? MPA_UNEVEN : UNEVEN) : "") + (m && s.placeholders ? " " + MPA_PLACEHOLDERS : "") +
         zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
       : height + zeroText;
     byId("icicle-note").textContent = note;
@@ -391,6 +469,57 @@ var View = (function () {
 
   // ---- details ------------------------------------------------------------
 
+  // MetaPhlAn details: values as written, no direct count, share of the nearest listed ancestor.
+  function renderMpaDetails(n, view) {
+    var box = byId("details"), u = unit();
+    var names = [];
+    for (var a = n; a; a = a.parent) names.push(a.name);
+    box.appendChild(html("h2", n.name));
+    var dl = html("dl");
+    function row(label, field, text, value) {
+      dl.appendChild(html("dt", label));
+      var dd = html("dd", text, { "data-field": field });
+      if (value !== undefined) dd.setAttribute("data-value", String(value));
+      dl.appendChild(dd);
+      return dd;
+    }
+    row("Lineage", "lineage", names.reverse().join(" > "));
+    row("Clade name", "clade-name", n.key);
+    row("Rank code", "rank", n.rank);
+    var tax = row("Taxid", "taxid", n.taxid === null ? "none in the file" : String(n.taxid));
+    if (n.taxid !== null) {
+      var dt = tax.previousSibling;
+      dt.appendChild(document.createTextNode(" "));
+      dt.appendChild(html("button", "Copy taxid", { type: "button", "class": "copy", "data-taxid": String(n.taxid) }));
+    }
+    if (!n.placeholder) row("Taxid path", "taxid-path", n.taxidPath);
+    row("Report line", "line", n.placeholder ? "no row in this file" : String(n.fileLine));
+    if (n.placeholder) row("Relative abundance", "value", "no row in this file");
+    else row("Relative abundance", "value", n.text + " " + u, n.clade);
+    var share = "- (top-level row)";
+    if (n.parent && n.placeholder) share = "-";
+    else if (n.parent) {
+      var up = n.parent;
+      while (up && up.placeholder) up = up.parent;
+      var p = up && up.clade > 0 ? (100 * n.clade / up.clade).toFixed(cur.scale) + "%" : "-";
+      share = !up ? "-" : p + " of " + up.name + (up === n.parent ? " (line " + up.fileLine + ")"
+                                                                   : " (nearest listed ancestor, line " + up.fileLine + ")");
+    }
+    row("Share of parent", "pct-parent", share);
+    if (n.additionalSpecies) row("Additional species", "additional-species", n.additionalSpecies);
+    var v = view.byLine[n.line], notes = v ? mismatchLines(v) : [];
+    if (n.status === "rounding") notes.push("differs from the rows beneath it by rounding only (" + amount(n.checkDelta) + ")");
+    if (n.placeholder) notes.push("a group the file implies but does not list; drawn as tall as the rows beneath it");
+    if (notes.length) row("In the chart", "mismatch", notes.join("; "));
+    var wd = row("Warnings", "warnings", n.warnings.length ? null : "none");
+    if (n.warnings.length) {
+      var ul = html("ul");
+      n.warnings.forEach(function (w) { ul.appendChild(html("li", whereText(w))); });
+      wd.appendChild(ul);
+    }
+    box.appendChild(dl);
+  }
+
   function renderDetails(state, tree, view) {
     var box = byId("details"), s = App.data.samples[state.sampleIndex], u = unit();
     clear(box);
@@ -399,6 +528,7 @@ var View = (function () {
       box.appendChild(html("p", "Select a box to see its details."));
       return;
     }
+    if (mpa()) return renderMpaDetails(n, view);
     var names = [];
     for (var a = n; a; a = a.parent) names.push(a.name);
     box.appendChild(html("h2", n.name));
@@ -439,7 +569,7 @@ var View = (function () {
     var wd = row("Warnings", "warnings", warns.length ? null : "none");
     if (warns.length) {
       var ul = html("ul");
-      warns.forEach(function (w) { ul.appendChild(html("li", "line " + w.line + ": " + w.message)); });
+      warns.forEach(function (w) { ul.appendChild(html("li", whereText(w))); });
       wd.appendChild(ul);
     }
     box.appendChild(dl);
@@ -449,6 +579,7 @@ var View = (function () {
 
   function render(state) {
     var tree = App.tree(state.sampleIndex), view = App.view(state.sampleIndex, state.mainOnly);
+    cur = App.data.samples[state.sampleIndex];
     var focus = state.focusLine === null ? null : view.byLine[state.focusLine] || null;
     renderHeader(state);
     renderBreadcrumb(view, focus);
@@ -456,7 +587,7 @@ var View = (function () {
     renderDetails(state, tree, view);
   }
 
-  return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN,
+  return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN, amount: amount,
            facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed,
                                          height: facts.height, lead: facts.lead }; } };
 })();

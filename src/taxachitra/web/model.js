@@ -52,7 +52,7 @@ var Model = (function () {
     var made = sample.nodes.map(function (r) {
       var node = {
         line: r[0], fileLine: r[1], key: r[2], taxid: r[3], name: r[4], rank: r[5],
-        clade: r[7], direct: 0, delta: r[9] === "mismatch" ? r[8] : 0, status: r[9], text: r[10],
+        clade: r[7], direct: 0, delta: r[9] === "mismatch" ? r[8] : 0, checkDelta: r[8], status: r[9], text: r[10],
         taxidPath: r[11], additionalSpecies: r[12], placeholder: r[9] === "placeholder",
         parent: null, children: [], warnings: []
       };
@@ -172,12 +172,13 @@ var Model = (function () {
       var item = stack.pop(), v = item.v, d = item.depth + 1;
       if (d >= columns) continue;
       var x = d * colW, scale = v.size > 0 ? item.h / v.size : 0, y = item.y;
-      var small = { count: 0, value: 0, size: 0, over: 0, overDirect: false, unaccounted: 0, atHidden: 0, lines: [] };
+      var small = { count: 0, value: 0, size: 0, over: 0, overDirect: false, unaccounted: 0, atHidden: 0, lines: [],
+                    placeholders: 0 };
       for (var i = 0; i < v.children.length; i++) {
         var c = v.children[i], h = c.size * scale;
         if (h < minPx) {
           small.count++;
-          small.value += c.clade;
+          if (c.clade === null) small.placeholders++; else small.value += c.clade;  // a placeholder has no value
           small.size += c.size;
           small.over += c.over + c.hiddenOver;
           if (c.overDirect || c.hiddenOverDirect) small.overDirect = true;
@@ -194,6 +195,7 @@ var Model = (function () {
         var sh = small.size * scale;
         boxes.push({ line: v.line, kind: "small", value: small.value, count: small.count,
                      lines: small.lines, unaccounted: small.unaccounted, atHidden: small.atHidden,
+                     placeholders: small.placeholders,
                      x: x, y: y, w: colW, h: sh, over: small.over, overDirect: small.overDirect, more: false });
         y += sh;
       }

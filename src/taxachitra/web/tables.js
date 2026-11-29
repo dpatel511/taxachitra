@@ -131,7 +131,10 @@ var Tables = (function () {
     if (!c) { c = {}; sortCache.set(tree, c); }
     var id = key + (desc ? "-" : "+");
     if (c[id]) return c[id];
-    var rows = tree.order.slice(), sign = desc ? -1 : 1;
+    // A MetaPhlAn placeholder is not a report row; MetaPhlAn trees are ordered parents first,
+    // so report order is restored by line.
+    var rows = tree.order.filter(function (n) { return !n.placeholder; }), sign = desc ? -1 : 1;
+    if (App.data.format === "metaphlan") rows.sort(function (a, b) { return a.line - b.line; });
     if (key !== "line" || desc) {
       var low = lowerNames(tree);
       var val = key === "name" ? function (n) { return low[n.line]; }
@@ -210,10 +213,11 @@ var Tables = (function () {
     name.title = n.name;
     tr.appendChild(name);
     tr.appendChild(td(n.rank, "rank"));
-    tr.appendChild(td(String(n.taxid), "taxid"));
-    tr.appendChild(td(View.num(n.clade), "clade", n.clade));
-    tr.appendChild(td(View.num(n.direct), "direct", n.direct));
-    tr.appendChild(td(View.pct(n.clade, total), "pct"));
+    tr.appendChild(td(n.taxid === null ? "" : String(n.taxid), "taxid"));
+    var mpa = n.text !== null;  // MetaPhlAn values are shown as written; they have no direct part
+    tr.appendChild(td(mpa ? n.text : View.num(n.clade), "clade", n.clade));
+    tr.appendChild(td(mpa ? "" : View.num(n.direct), "direct", mpa ? undefined : n.direct));
+    tr.appendChild(td(mpa ? "" : View.pct(n.clade, total), "pct"));
     return tr;
   }
 
@@ -271,7 +275,7 @@ var Tables = (function () {
     var search = byId("search");
     if (search.value !== state.search) search.value = state.search;
     renderHead(state);
-    var all = tree.order.length, n = sampleBody.items.length;
+    var all = sorted(tree, "line", false).length, n = sampleBody.items.length;
     byId("rows-note").textContent = state.search.trim()
       ? View.num(n) + " of " + View.num(all) + " report rows match the search, whatever the chart shows."
       : "All " + View.num(all) + " rows of the report, whatever the chart shows" +
