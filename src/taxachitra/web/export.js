@@ -100,24 +100,30 @@ var Export = (function () {
     var st = App.state(), s = App.data.samples[st.sampleIndex], tree = App.tree(st.sampleIndex);
     var unit = View.units[App.data.format], facts = View.facts(), out = [];
     out.push("Sample: " + s.name);
-    out.push("Total: " + View.num(s.total) + " " + unit + ". " + facts.height + (facts.lead ? " " + facts.lead : "") +
-             " Percentages are of the report total (clade count over the sum of the top-level rows).");
+    var mpa = App.data.format === "metaphlan";
+    if (mpa) out.push("Values: " + unit + " as written in the file; sum of top-level rows " +
+                      Model.format(s.total, s.scale) + "%. " + facts.height);
+    else out.push("Total: " + View.num(s.total) + " " + unit + ". " + facts.height + (facts.lead ? " " + facts.lead : "") +
+                  " Percentages are of the report total (clade count over the sum of the top-level rows).");
     var f = st.focusLine === null ? null : tree.byLine[st.focusLine];
-    out.push("Focus: " + (f ? f.name + " (rank " + f.rank + ", taxid " + f.taxid + ", line " + f.line + ")"
+    out.push("Focus: " + (f ? f.name + " (rank " + f.rank + ", taxid " + (f.taxid === null ? "none" : f.taxid) + ", " +
+                              (f.placeholder ? "no row in this file" : "line " + f.fileLine) + ")"
                             : "all rows (top level)"));
     out.push(st.mainOnly ? "Main ranks only: " + plural(App.view(st.sampleIndex, true).hidden, "row", "rows") +
                            " at numbered ranks hidden" : "All ranks shown");
     var sel = svg.querySelector("g.selected[data-kind='taxon']");
     if (sel) {
       var n = tree.byLine[sel.getAttribute("data-line")];
-      out.push("Selected (outlined): " + n.name + " (line " + n.line + ")");
+      out.push("Selected (outlined): " + n.name + (n.placeholder ? " (no row in this file)" : " (line " + n.fileLine + ")"));
     }
     var marked = svg.querySelectorAll("g[data-match]").length;
     if (marked) out.push("Search \u201c" + st.search.trim() + "\u201d: " +
                          plural(marked, "box marked by a bar at its left edge", "boxes marked by a bar at their left edge"));
     if (s.warnings.length) out.push(warningSentence(st, s, tree));
-    if (facts.zeroRows) out.push(plural(facts.zeroRows, "listed row has", "listed rows have") + " a count of 0 and no box.");
-    if (facts.uneven) out.push(View.uneven);
+    if (facts.zeroRows) out.push(plural(facts.zeroRows, "listed row has", "listed rows have") +
+                                 (mpa ? " a value of 0 and no box." : " a count of 0 and no box."));
+    if (facts.uneven) out.push(mpa ? View.mpaUneven : View.uneven);
+    if (mpa && s.placeholders) out.push(View.mpaPlaceholders);
     return out;
   }
 
@@ -237,6 +243,7 @@ var Export = (function () {
   // Every report row of the current sample, in report order, whatever the page shows.
   function sampleTsv() {
     var i = App.state().sampleIndex, s = App.data.samples[i], out = [HEADER];
+    if (App.data.format === "metaphlan") return mpaSampleTsv(i);
     App.tree(i).order.forEach(function (n) {
       var p = Model.percent(n.clade, s.total);
       out.push([n.taxid, cell(n.name), cell(n.rank), n.clade, n.direct, p === null ? "NA" : p.toFixed(6), n.line].join("\t"));
@@ -247,7 +254,32 @@ var Export = (function () {
   // Every taxid of every sample, in order of first listing, whatever the page shows. A flagged
   // taxid's name and rank hold its distinct values joined with "; ", in sample order. A taxid
   // a sample does not list is NA there, never 0; its percentage is NA too when the total is 0.
+  // MetaPhlAn: every file row in report order, values as written; placeholders are not rows.
+  function mpaSampleTsv(i) {
+    var out = ["clade_name\trank\ttaxid\trelative_abundance\tline"];
+    App.tree(i).order.filter(function (n) { return !n.placeholder; })
+      .sort(function (a, b) { return a.fileLine - b.fileLine; })
+      .forEach(function (n) {
+        out.push([cell(n.key), cell(n.rank), n.taxid === null ? "" : n.taxid, n.text, n.fileLine].join("\t"));
+      });
+    return out.join("\n") + "\n";
+  }
+
+  // MetaPhlAn: one row per clade name; NA where a file does not list it or has no row for it.
+  function mpaCrossTsv() {
+    var head = ["clade_name", "rank", "flagged"], out = [];
+    App.data.samples.forEach(function (s) { head.push(cell(s.name) + "_relative_abundance"); });
+    out.push(head.join("\t"));
+    App.cross().forEach(function (r) {
+      var row = [cell(r.key), cell(Model.distinct(r, "rank").join("; ")), r.flagged ? "yes" : "no"];
+      r.per.forEach(function (p) { row.push(!p || p.placeholder ? "NA" : p.text); });
+      out.push(row.join("\t"));
+    });
+    return out.join("\n") + "\n";
+  }
+
   function crossTsv() {
+    if (App.data.format === "metaphlan") return mpaCrossTsv();
     var samples = App.data.samples, head = ["taxid", "name", "rank", "flagged"], out = [];
     samples.forEach(function (s) {
       var n = cell(s.name);

@@ -240,32 +240,50 @@ var Model = (function () {
   //     The lineage text is filled in for flagged records only; for the others it is null.
   // Linear in the rows of all trees: lineages are compared by an interned id built from the
   // parent's id and name, and variants are found through a key, not by scanning.
-  function cross(trees) {
-    var byTaxid = new Map(), out = [], lineageIds = new Map(), variantOf = new Map();
+  // MetaPhlAn (format "metaphlan"): records are keyed by the full clade name, so name, rank
+  // and lineage cannot differ; a record is flagged when its taxid differs between samples.
+  // per[i] of a group sample i implies but has no row for is {placeholder: true, clade: null}.
+  function cross(trees, format) {
+    var mpaFormat = format === "metaphlan";
+    var byKey = new Map(), out = [], lineageIds = new Map(), variantOf = new Map();
     trees.forEach(function (tree, s) {
       var lid = {};  // report line -> lineage id
-      tree.order.forEach(function (n) {
-        var id = 0;
-        if (n.parent) {
-          var k = lid[n.parent.line] + "\u0000" + n.parent.name;
-          id = lineageIds.get(k);
-          if (id === undefined) { id = lineageIds.size + 1; lineageIds.set(k, id); }
+      var rows = !mpaFormat ? tree.order : tree.order.filter(function (n) { return !n.placeholder; })
+        .sort(function (a, b) { return a.line - b.line; });
+      rows.forEach(function (n) {
+        var vk;
+        if (mpaFormat) {
+          vk = n.key + "\u0000" + (n.taxid === null ? "" : n.taxid);
+        } else {
+          var id = 0;
+          if (n.parent) {
+            var k = lid[n.parent.line] + "\u0000" + n.parent.name;
+            id = lineageIds.get(k);
+            if (id === undefined) { id = lineageIds.size + 1; lineageIds.set(k, id); }
+          }
+          lid[n.line] = id;
+          vk = n.taxid + "\u0000" + id + "\u0000" + n.rank + "\u0000" + n.name;
         }
-        lid[n.line] = id;
-        var r = byTaxid.get(n.taxid);
+        var r = byKey.get(n.key);
         if (!r) {
-          r = { taxid: n.taxid, variants: [], flagged: false, per: new Array(trees.length).fill(null) };
-          byTaxid.set(n.taxid, r);
+          r = { key: n.key, taxid: n.taxid, variants: [], flagged: false, per: new Array(trees.length).fill(null) };
+          byKey.set(n.key, r);
           out.push(r);
         }
-        r.per[s] = { clade: n.clade, direct: n.direct };
-        var vk = n.taxid + "\u0000" + id + "\u0000" + n.rank + "\u0000" + n.name, v = variantOf.get(vk);
+        r.per[s] = { clade: n.clade, direct: n.direct, text: n.text, placeholder: false };
+        var v = variantOf.get(vk);
         if (!v) {
-          v = { name: n.name, rank: n.rank, lineage: null, samples: [], node: n };
+          v = { name: n.name, rank: n.rank, taxid: n.taxid, lineage: null, samples: [], node: n };
           variantOf.set(vk, v);
           r.variants.push(v);
         }
         v.samples.push(s);
+      });
+    });
+    if (mpaFormat) trees.forEach(function (tree, s) {
+      tree.order.forEach(function (n) {
+        var r = n.placeholder ? byKey.get(n.key) : null;
+        if (r && !r.per[s]) r.per[s] = { clade: null, direct: null, text: null, placeholder: true };
       });
     });
     out.forEach(function (r) {

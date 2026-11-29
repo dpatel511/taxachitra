@@ -15,6 +15,7 @@
 <span>Unclassified: <span id="unclassified"></span></span></p>
 <details id="check"><summary></summary><ul></ul></details>
 <p class="small" id="source" hidden></p>
+<p class="small" id="db-warning" hidden></p>
 <p class="small">File SHA-256 <code id="sha256"></code>; taxachitra <span id="version"></span></p>
 <p class="small" id="pct-note">Percentages are computed from the counts: clade count over the report total (the sum of its top-level rows), not copied from the percentage column of the report. Counts are shown as reported; a report holds no evidence that a hit is correct.</p>
 </header>
@@ -58,7 +59,7 @@
 </div>
 </section>
 <section id="cross-table" role="tabpanel" aria-labelledby="tab-cross" hidden>
-<p class="row"><label><input type="checkbox" id="cross-direct"> Show direct counts</label></p>
+<p class="row"><label id="cross-direct-label"><input type="checkbox" id="cross-direct"> Show direct counts</label></p>
 <p class="small" id="cross-note"></p>
 <div id="cross-wrap" tabindex="0" role="region" aria-label="Cross-sample table">
 <table id="cross">

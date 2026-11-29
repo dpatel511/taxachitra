@@ -159,6 +159,12 @@ var View = (function () {
     }
     source.textContent = said.join("; ");
     source.hidden = !said.length;
+    var dbs = [];
+    if (m) data.samples.forEach(function (x) { if (x.database && dbs.indexOf(x.database) === -1) dbs.push(x.database); });
+    var dbWarning = byId("db-warning");
+    dbWarning.textContent = dbs.length > 1 ? "These samples were profiled against different databases (" + dbs.join("; ") +
+      "); clade names may not correspond between them." : "";
+    dbWarning.hidden = dbs.length < 2;
     if (m) byId("pct-note").textContent = MPA_NOTE;
     byId("main-ranks-label").hidden = m;
     byId("hidden-count").hidden = m;
@@ -588,6 +594,7 @@ var View = (function () {
   }
 
   return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN, amount: amount,
+           mpaUneven: MPA_UNEVEN, mpaPlaceholders: MPA_PLACEHOLDERS,
            facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed,
                                          height: facts.height, lead: facts.lead }; } };
 })();

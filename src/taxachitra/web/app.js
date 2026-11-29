@@ -40,7 +40,7 @@ var App = (function () {
 
   // The cross-sample records of all samples, built when first needed.
   function cross() {
-    if (!crossRecords) crossRecords = Model.cross(data.samples.map(function (s, i) { return tree(i); }));
+    if (!crossRecords) crossRecords = Model.cross(data.samples.map(function (s, i) { return tree(i); }), data.format);
     return crossRecords;
   }
 
