@@ -1,0 +1,12 @@
+#mpa_vTest_202611
+#1000 reads processed
+#SampleID	syn
+#clade_name	NCBI_tax_id	relative_abundance	additional_species
+UNCLASSIFIED	-1	10.0	
+k__Bacteria	2	89.0	
+k__Archaea	2157	1.0	
+k__Bacteria|p__Firmicutes	2|1239	60.00001	
+k__Bacteria|p__Bacteroidetes	2|976	29.0	
+k__Bacteria|p__Firmicutes|c__Bacilli	2|1239|91061	60.0	s__Other_species
+k__Bacteria|p__Bacteroidetes|c__Bacteroidia	2|976|200643	29.0	
+k__Archaea|p__Euryarchaeota|c__Methanobacteria	2157|28890|183925	1.0	

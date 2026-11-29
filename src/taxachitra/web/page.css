@@ -25,6 +25,7 @@ code { font-size: 0.8rem; word-break: break-all; }
 #icicle .direct rect { fill-opacity: 0.12; stroke-dasharray: 4 2; }
 #icicle .hidden-direct rect { fill-opacity: 0.12; stroke-dasharray: 1 2; }
 #icicle .small rect { fill-opacity: 0.25; stroke-dasharray: 2 2; }
+#icicle .placeholder rect { fill-opacity: 0.12; stroke-dasharray: 4 3; }
 #icicle .warn rect { stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 6 3; }
 #icicle .unaccounted rect, #icicle .hidden-unaccounted rect { fill: url(#hatch); fill-opacity: 1; }
 #icicle .warn text { font-weight: 600; }

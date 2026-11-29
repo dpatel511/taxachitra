@@ -30,9 +30,10 @@ var App = (function () {
 
   function tree(i) {
     if (!trees[i]) {
-      trees[i] = Model.buildTree(data.samples[i]);
+      trees[i] = Model.buildTree(data.samples[i], data.format);
       var m = {};
-      trees[i].order.forEach(function (n) { m[n.taxid] = n.line; });
+      // By key: the taxid for Kraken2 and Bracken, the full clade name for MetaPhlAn.
+      trees[i].order.forEach(function (n) { m[n.key] = n.line; });
       taxidLines[i] = m;
     }
     return trees[i];
@@ -40,7 +41,7 @@ var App = (function () {
 
   // The cross-sample records of all samples, built when first needed.
   function cross() {
-    if (!crossRecords) crossRecords = Model.cross(data.samples.map(function (s, i) { return tree(i); }));
+    if (!crossRecords) crossRecords = Model.cross(data.samples.map(function (s, i) { return tree(i); }), data.format);
     return crossRecords;
   }
 
@@ -62,7 +63,7 @@ var App = (function () {
     if (line === null) return null;
     var n = tree(from).byLine[line];
     tree(to);
-    var l = n ? taxidLines[to][n.taxid] : undefined;
+    var l = n ? taxidLines[to][n.key] : undefined;
     return l === undefined ? null : l;
   }
 

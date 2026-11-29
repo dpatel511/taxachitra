@@ -6,7 +6,7 @@ Early and unreleased (version 0.0.0): not on PyPI or Bioconda. No licence has be
 
 ## What works
 
-Two commands, for Kraken2 reports (six columns, from `--report`) and Kraken-style reports written by Bracken.
+Two commands, for Kraken2 reports (six columns, from `--report`), Kraken-style reports written by Bracken, and MetaPhlAn profiles (relative abundance; see [MetaPhlAn profiles](#metaphlan-profiles)).
 
 `check`, for every report:
 
@@ -46,14 +46,14 @@ tests/data/synthetic_basic.kreport: ok; lines total=10 used=10 blank=0 rejected=
 ## Options
 
 ```
-taxachitra check --format {kraken2,bracken} [--json PATH|-] [--quiet] FILE...
-taxachitra chart --format {kraken2,bracken} -o PATH|- [--names A,B,...] [--json PATH|-] [--quiet] FILE...
+taxachitra check --format {kraken2,bracken,metaphlan} [--json PATH|-] [--quiet] FILE...
+taxachitra chart --format {kraken2,bracken,metaphlan} -o PATH|- [--names A,B,...] [--json PATH|-] [--quiet] FILE...
 ```
 
 | Option | Meaning |
 |---|---|
 | `--format` | Required. Applies to every file in the run. |
-| `--json PATH` | Write a JSON summary (`format_version` 1) to a new or regular file, or to stdout with `-`. `chart` writes the summary `check` writes; a report with a count, a taxid or a total above 2^53 - 1, which the chart cannot hold exactly, is listed there with the error `count_too_large`. |
+| `--json PATH` | Write a JSON summary (`format_version` 2) to a new or regular file, or to stdout with `-`. Every entry states its unit and counts header lines; MetaPhlAn totals, unclassified values and differences are exact decimal strings. `chart` writes the summary `check` writes; a report with a count, a taxid or a total above 2^53 - 1, which the chart cannot hold exactly, is listed there with the error `count_too_large`. |
 | `--quiet` | Print errors, plus one warning count line for each file with warnings. |
 | `-o PATH` | `chart` only, required. Write the HTML to a new or regular file, or to stdout with `-`. It must not be an input or the `--json` file, and `-o -` cannot be combined with `--json -`. The file is complete or untouched. |
 | `--names A,B,...` | `chart` only. Sample names, one per file, separated by commas (so a name cannot contain a comma). By default the file name without its directory; two samples with the same name are a usage error, so the same file twice needs `--names`. So are two names that differ only by a tab, carriage return or line feed in place of a space, because the cross-sample TSV writes those characters as spaces. |
@@ -70,6 +70,18 @@ The same inputs, names and version give a byte-identical HTML file; it holds no 
 ### Bracken reports
 
 A report written by Bracken need not add up: in the sample report shipped with Bracken, some clade counts are larger than direct plus children. With `--format bracken` such a mismatch is a warning that states the difference, and `chart` draws it (below). With `--format kraken2` it is an error. The format is never guessed.
+
+### MetaPhlAn profiles
+
+`--format metaphlan` reads MetaPhlAn's default table (`#clade_name`, `NCBI_tax_id`, `relative_abundance`, optionally `additional_species`). Its values are relative abundances (%), not counts, and a parent row already includes the rows beneath it. Values are kept exactly as written: nothing is rounded, summed into a row or renormalised.
+
+- A group that has rows beneath it but no row of its own is drawn as a dashed box labelled "no row in this file", with no value, and counted as a warning.
+- A row that differs from the rows beneath it by no more than rounding to the file's decimal places can explain is counted, not marked; a larger difference is a warning that states it, and the chart marks it.
+- A row with nothing beneath it above the deepest rank in the file, and top-level rows that do not sum to 100, are warnings.
+- Rows are identified, and samples joined, by the full clade name: taxids are blank in many MetaPhlAn rows.
+- The header shows the database line, the reads processed and the sample line as written in the file.
+
+Refused: MetaPhlAn's read-statistics table (`estimated_number_of_reads_from_the_clade`) and files without the `#clade_name` column line, which includes MetaPhlAn 2 output.
 
 ## The chart page
 
@@ -95,6 +107,9 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 - Taxon names in both TSVs, and sample names in the cross-sample TSV's head, are written unquoted and unchanged, except that a tab, carriage return or line feed becomes a space, and that in the cross-sample TSV the differing names of a flagged taxid are joined with "; ". Read the files with quoting turned off (pandas `quoting=3`, R `quote=""`). A spreadsheet program may run a name that starts with `=`, `+`, `-` or `@` as a formula.
 - Label widths are measured in the page's font. A name that does not fit a box is shortened with "…"; a line with a number (a count and percentage, a remainder or merged-block label, a mismatch) is shown whole or left out. The full number of any box is in its tooltip; a row's counts are also in the details and the table; the sums of merged blocks are only in the tooltip.
 - The exported SVG fixes the length of each text line. A viewer that ignores that length and uses a wider font may clip the text, including a count, with no mark that it was cut.
+- MetaPhlAn values are relative abundances. The page shows no read counts for them, and a profile from one database version may name clades differently from another, so the cross-sample table may not join them.
+- Tested on four real MetaPhlAn profiles (databases `mpa_v31_CHOCOPhlAn_201901` and `mpa_vOct22_CHOCOPhlAnSGB_202212`; [docs/research.md](docs/research.md), section 11). Not checked: output of other MetaPhlAn 4 releases, values written in exponent form or with 6 or 7 decimal places, the `UNCLASSIFIED` row in a real file.
+- Compared with Krona on the four MetaPhlAn profiles ([docs/research.md](docs/research.md), section 11): with MetaPhlAn's own converter, Krona's chart puts each species at the top level under its taxid, and leaves out the unclassified row, the `t__` rows and groups with no species beneath them. On these small files Krona's path wrote and opened faster; taxachitra's files were smaller.
 - Only headless Chromium has been tested.
 - The largest inputs tested are those under [Measurements](#measurements): 1 sample of 100,000 rows and 50 samples of 5,000 rows, synthetic. Real reports tested: Bracken's sample report and two Kraken2 v2.0.8_beta reports ([docs/research.md](docs/research.md), section 11).
 
@@ -121,7 +136,7 @@ Zoom and the cross-sample tab are timed until the next frame after the click. Th
 
 ## Not supported
 
-Eight-column `--report-minimizer-data` reports, `--use-mpa-style` reports, Bracken's `.bracken` table, other profilers, standard input and compressed files. Each report is held in memory.
+Eight-column `--report-minimizer-data` reports, `--use-mpa-style` reports, Bracken's `.bracken` table, MetaPhlAn's read-statistics table and MetaPhlAn 2 output, other profilers, standard input and compressed files. Each report is held in memory.
 
 ## Testing
 
@@ -149,3 +164,4 @@ For Playwright 1.65.2 on Windows, the headless shell was a download of about 130
 - [Research notes](docs/research.md)
 - [Design of `check`](docs/cli-check-design.md)
 - [Design of `chart`](docs/chart-design.md)
+- [Design of MetaPhlAn input](docs/metaphlan-design.md)

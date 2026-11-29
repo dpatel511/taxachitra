@@ -1,13 +1,18 @@
-"""The data embedded in the chart page, and the page itself. Design: docs/chart-design.md."""
+"""The data embedded in the chart page, and the page itself.
+
+Design: docs/chart-design.md and docs/metaphlan-design.md.
+"""
 
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
+from typing import Union
 
 from taxachitra import __version__
 from taxachitra.kraken2 import Report
+from taxachitra.metaphlan import Profile, format_units
 
 WEB = Path(__file__).parent / "web"
 SCRIPTS = ("model", "view", "tables", "export", "app")  # inlined in this order, if present
@@ -17,21 +22,28 @@ _JSON_ESCAPES = {c: chr(92) + "u%04x" % ord(c) for c in "<>&"}
 _PLACEHOLDER = re.compile(r"\{\{(style|data|script)\}\}")
 
 
-def build_data(samples: list[tuple[str, Report]], fmt: str) -> dict:
-    """One record per report row, in file order; counts exactly as in the report."""
+UNITS = {"kraken2": "fragments", "bracken": "count (Bracken estimate)",
+         "metaphlan": "relative abundance (%)"}
+
+
+def build_data(samples: list[tuple[str, Union[Report, Profile]]], fmt: str) -> dict:
+    """One record per report row, in file order; values exactly as in the report."""
     return {
-        "format_version": 1,
+        "format_version": 2,
         "tool_version": __version__,
         "format": fmt,
-        "samples": [_sample(name, rep) for name, rep in samples],
+        "samples": [_mpa_sample(name, rep) if isinstance(rep, Profile) else _sample(name, rep, fmt)
+                    for name, rep in samples],
     }
 
 
-def _sample(name: str, rep: Report) -> dict:
+def _sample(name: str, rep: Report, fmt: str) -> dict:
     unclassified = rep.by_taxid.get(0)
     return {
         "name": name,
         "sha256": rep.sha256,
+        "unit": UNITS[fmt],
+        "scale": 0,
         "total": rep.total,
         "unclassified": None if unclassified is None else unclassified.clade_count,
         "lines": {"total": rep.lines_total, "used": rep.lines_used,
@@ -40,6 +52,40 @@ def _sample(name: str, rep: Report) -> dict:
                      for p in rep.problems if p.severity == "warning"],
         "nodes": [[n.taxid, n.name, n.rank, None if n.parent is None else n.parent.line_no,
                    n.clade_count, n.direct_count, n.line_no] for n in rep.nodes],
+    }
+
+
+def _mpa_sample(name: str, prof: Profile) -> dict:
+    """Values are integers in units of 10**-scale percent; ``text`` is each value as written.
+    Placeholders (groups with no row of their own) have no line, value or text, and ids
+    after the file's last line."""
+    ids, next_id = {}, prof.lines_total + 1
+    for n in prof.nodes:
+        if n.line_no is None:
+            ids[n.key], next_id = next_id, next_id + 1
+        else:
+            ids[n.key] = n.line_no
+    unclassified = prof.unclassified
+    return {
+        "name": name,
+        "sha256": prof.sha256,
+        "unit": UNITS["metaphlan"],
+        "scale": prof.scale,
+        "total": prof.total,
+        "unclassified": None if unclassified is None else unclassified.value,
+        "lines": {"total": prof.lines_total, "used": prof.lines_used, "blank": prof.lines_blank,
+                  "header": prof.lines_header, "rejected": prof.lines_rejected},
+        "warnings": [{"line": p.line_no, "code": p.code, "delta": p.delta, "message": p.message}
+                     for p in prof.problems if p.severity == "warning"],
+        "database": prof.database,
+        "reads_processed": prof.reads_processed,
+        "sample_line": None if prof.sample_line is None else list(prof.sample_line),
+        "other_headers": len(prof.other_headers),
+        "placeholders": sum(1 for n in prof.nodes if n.status == "placeholder"),
+        "rounding": {"rows": prof.rounding_rows, "max": format_units(prof.rounding_max, prof.scale)},
+        "nodes": [[ids[n.key], n.line_no, n.key, n.taxid, n.name, n.rank,
+                   None if n.parent is None else ids[n.parent.key], n.value, n.delta, n.status,
+                   n.text, n.taxid_path, n.additional_species] for n in prof.nodes],
     }
 
 

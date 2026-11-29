@@ -1,4 +1,4 @@
-"""Command line. Design: docs/cli-check-design.md and docs/chart-design.md."""
+"""Command line. Design: docs/cli-check-design.md, docs/chart-design.md and docs/metaphlan-design.md."""
 
 from __future__ import annotations
 
@@ -9,15 +9,18 @@ import re
 import stat
 import sys
 import traceback
-from typing import Optional
+from decimal import Decimal
+from typing import Optional, Union
 
 from taxachitra import __version__
-from taxachitra.chart import build_data, render_html
+from taxachitra.chart import UNITS, build_data, render_html
 from taxachitra.kraken2 import Report, read_report
+from taxachitra.metaphlan import Profile, format_units, read_profile
 
 OK, INVALID, USAGE, RUNTIME = 0, 1, 2, 3
 EXIT_FOR_STATUS = {"ok": OK, "invalid": INVALID, "unreadable": RUNTIME}
 MAX_EXACT = 2**53 - 1  # the largest integer the page's JavaScript holds exactly
+FORMATS = ["kraken2", "bracken", "metaphlan"]
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -30,7 +33,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "check", help="check that reports reconcile with their own numbers",
         description="Check that reports reconcile with their own numbers. Exit status: "
                     "0 ok, 1 invalid input, 2 usage error, 3 runtime failure.")
-    check.add_argument("--format", required=True, choices=["kraken2", "bracken"],
+    check.add_argument("--format", required=True, choices=FORMATS,
                        help="kind of report; applies to every FILE")
     check.add_argument("--json", metavar="PATH", help="write a JSON summary to PATH, or '-' for stdout")
     check.add_argument("--quiet", action="store_true",
@@ -41,7 +44,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         description="Check reports, then write them as one self-contained HTML chart; no chart is "
                     "written unless every report is ok. Exit status: "
                     "0 ok, 1 invalid input, 2 usage error, 3 runtime failure.")
-    chart.add_argument("--format", required=True, choices=["kraken2", "bracken"],
+    chart.add_argument("--format", required=True, choices=FORMATS,
                        help="kind of report; applies to every FILE")
     chart.add_argument("-o", dest="output", metavar="PATH", required=True,
                        help="write the HTML to PATH, or '-' for stdout")
@@ -116,7 +119,7 @@ def _run_check(args: argparse.Namespace) -> int:
 
 def _write_summary(entries: list[dict], dest: str) -> bool:
     """The JSON summary of check and chart --json; False (after logging) if it cannot be written."""
-    summary = {"format_version": 1, "tool_version": __version__, "inputs": entries}
+    summary = {"format_version": 2, "tool_version": __version__, "inputs": entries}
     try:
         _write_text(json.dumps(summary, indent=2) + "\n", dest)
     except OSError as exc:
@@ -153,7 +156,11 @@ def _run_chart(args: argparse.Namespace) -> int:
     return status
 
 
-def _too_large(rep: Report) -> bool:
+def _too_large(rep: Union[Report, Profile]) -> bool:
+    if isinstance(rep, Profile):
+        return rep.total > MAX_EXACT or any(
+            (n.value or 0) > MAX_EXACT or abs(n.delta or 0) > MAX_EXACT or (n.taxid or 0) > MAX_EXACT
+            for n in rep.nodes)
     # The page keys rows by taxid across samples, so a taxid must be exact as well.
     return rep.total > MAX_EXACT or any(
         n.clade_count > MAX_EXACT or n.direct_count > MAX_EXACT or n.taxid > MAX_EXACT for n in rep.nodes)
@@ -191,31 +198,49 @@ def _write_text(text: str, dest: str, lf: bool = False) -> None:
         raise
 
 
-def _check_file(path: str, fmt: str) -> tuple[dict, Optional[Report]]:
+def _check_file(path: str, fmt: str) -> tuple[dict, Optional[Union[Report, Profile]]]:
     """One entry of the JSON summary's "inputs" (diagnostics are printed from it too),
     and the report, or None if the file could not be read."""
     try:
-        rep = read_report(path, bracken=fmt == "bracken")
+        rep = read_profile(path) if fmt == "metaphlan" else read_report(path, bracken=fmt == "bracken")
     except OSError as exc:
         problem = {"line": None, "severity": "error", "code": "unreadable",
                    "delta": None, "message": str(exc)}
-        return {"path": path, "format": fmt, "status": "unreadable", "lines": None,
+        return {"path": path, "format": fmt, "unit": UNITS[fmt], "status": "unreadable", "lines": None,
                 "total": None, "unclassified": None, "errors": 1, "warnings": 0,
                 "problems": [problem]}, None
-    unclassified = rep.by_taxid.get(0)
-    return {
-        "path": path,
-        "format": fmt,
-        "status": "ok" if rep.ok else "invalid",
-        "lines": {"total": rep.lines_total, "used": rep.lines_used,
-                  "blank": rep.lines_skipped, "rejected": rep.lines_rejected},
-        "total": rep.total,
-        "unclassified": None if unclassified is None else unclassified.clade_count,
+    entry = {"path": path, "format": fmt, "unit": UNITS[fmt], "status": "ok" if rep.ok else "invalid"}
+    if isinstance(rep, Profile):
+        unclassified = rep.unclassified
+        entry.update({
+            "lines": {"total": rep.lines_total, "used": rep.lines_used, "blank": rep.lines_blank,
+                      "header": rep.lines_header, "rejected": rep.lines_rejected},
+            "total": format_units(rep.total, rep.scale),
+            "unclassified": None if unclassified is None else unclassified.text,
+        })
+    else:
+        unclassified = rep.by_taxid.get(0)
+        entry.update({
+            "lines": {"total": rep.lines_total, "used": rep.lines_used, "blank": rep.lines_skipped,
+                      "header": 0, "rejected": rep.lines_rejected},
+            "total": rep.total,
+            "unclassified": None if unclassified is None else unclassified.clade_count,
+        })
+    entry.update({
         "errors": len(rep.errors),
         "warnings": len(rep.problems) - len(rep.errors),
         "problems": [{"line": p.line_no, "severity": p.severity, "code": p.code,
                       "delta": p.delta, "message": p.message} for p in rep.problems],
-    }, rep
+    })
+    if isinstance(rep, Profile):
+        entry.update({
+            "database": rep.database,
+            "reads_processed": rep.reads_processed,
+            "sample_line": None if rep.sample_line is None else list(rep.sample_line),
+            "placeholders": sum(1 for n in rep.nodes if n.status == "placeholder"),
+            "rounding": {"rows": rep.rounding_rows, "max": format_units(rep.rounding_max, rep.scale)},
+        })
+    return entry, rep
 
 
 def _print_diagnostics(entry: dict, quiet: bool) -> None:
@@ -229,10 +254,15 @@ def _print_diagnostics(entry: dict, quiet: bool) -> None:
         if entry["warnings"]:
             _log(f"{path}: warnings: {entry['warnings']} ({_warning_counts(entry['problems'])})")
     elif entry["lines"] is not None:
-        lines = " ".join(f"{k}={v}" for k, v in entry["lines"].items())
+        mpa = entry["format"] == "metaphlan"
+        lines = " ".join(f"{k}={v}" for k, v in entry["lines"].items() if mpa or k != "header")
         unclassified = "none" if entry["unclassified"] is None else entry["unclassified"]
+        extra = ""
+        if mpa:
+            rounding = entry["rounding"]
+            extra = f"placeholders={entry['placeholders']} rounding={rounding['rows']} (max {rounding['max']}); "
         _log(f"{path}: {entry['status']}; lines {lines}; total={entry['total']} "
-             f"unclassified={unclassified}; errors={entry['errors']} warnings={entry['warnings']}")
+             f"unclassified={unclassified}; {extra}errors={entry['errors']} warnings={entry['warnings']}")
 
 
 def _warning_counts(problems: list[dict]) -> str:
@@ -241,7 +271,9 @@ def _warning_counts(problems: list[dict]) -> str:
     for code in sorted({p["code"] for p in warnings}):
         group = [p for p in warnings if p["code"] == code]
         part = f"{code}: {len(group)}"
-        deltas = [abs(p["delta"]) for p in group if p["delta"] is not None]
+        # MetaPhlAn deltas are exact decimal strings; Kraken2 and Bracken deltas are integers.
+        deltas = [abs(Decimal(p["delta"]) if isinstance(p["delta"], str) else p["delta"])
+                  for p in group if p["delta"] is not None]
         if deltas:
             part += f", summed |delta| {sum(deltas)}"
         parts.append(part)

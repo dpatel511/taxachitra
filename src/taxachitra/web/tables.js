@@ -108,18 +108,23 @@ var Tables = (function () {
   // is exactly the taxid, or a substring of the lower-case name. An empty q matches every row;
   // callers treat it as no search.
   function test(q, taxid, lowerName) {
-    return String(taxid) === q || lowerName.indexOf(q) !== -1;
+    return (taxid !== null && String(taxid) === q) || lowerName.indexOf(q) !== -1;
+  }
+
+  // MetaPhlAn rows are searched by their full clade name, which contains the name.
+  function searchText(node) {
+    return (App.data.format === "metaphlan" ? node.key : node.name).toLowerCase();
   }
 
   function matches(node, query) {
-    return test(String(query).trim().toLowerCase(), node.taxid, node.name.toLowerCase());
+    return test(String(query).trim().toLowerCase(), node.taxid, searchText(node));
   }
 
   function lowerNames(tree) {
     var m = lowerCache.get(tree);
     if (!m) {
       m = {};
-      tree.order.forEach(function (n) { m[n.line] = n.name.toLowerCase(); });
+      tree.order.forEach(function (n) { m[n.line] = searchText(n); });
       lowerCache.set(tree, m);
     }
     return m;
@@ -131,7 +136,10 @@ var Tables = (function () {
     if (!c) { c = {}; sortCache.set(tree, c); }
     var id = key + (desc ? "-" : "+");
     if (c[id]) return c[id];
-    var rows = tree.order.slice(), sign = desc ? -1 : 1;
+    // A MetaPhlAn placeholder is not a report row; MetaPhlAn trees are ordered parents first,
+    // so report order is restored by line.
+    var rows = tree.order.filter(function (n) { return !n.placeholder; }), sign = desc ? -1 : 1;
+    if (App.data.format === "metaphlan") rows.sort(function (a, b) { return a.line - b.line; });
     if (key !== "line" || desc) {
       var low = lowerNames(tree);
       var val = key === "name" ? function (n) { return low[n.line]; }
@@ -158,9 +166,12 @@ var Tables = (function () {
   }
 
   function renderHead(state) {
-    var u = View.units[App.data.format];
-    byId("head-clade").textContent = "Clade count, " + u;
+    var u = View.units[App.data.format], mpa = App.data.format === "metaphlan";
+    byId("head-clade").textContent = mpa ? "Relative abundance (%)" : "Clade count, " + u;
     byId("head-direct").textContent = "Direct count, " + u;
+    // MetaPhlAn has no direct counts, and its values are already shares of the sample.
+    byId("head-direct").parentNode.hidden = mpa;
+    byId("rows").tHead.rows[0].lastElementChild.hidden = mpa;
     document.querySelectorAll("#rows thead button[data-sort]").forEach(function (b) {
       var th = b.parentNode, k = b.getAttribute("data-sort");
       if (k === state.sortKey) th.setAttribute("aria-sort", state.sortDesc ? "descending" : "ascending");
@@ -195,8 +206,17 @@ var Tables = (function () {
       " in the chart" + (boxed ? ", marked by a bar at the left edge." : ".")));
     var rest = n - boxed;
     if (rest) box.appendChild(document.createTextNode(" " + View.num(rest) + (rest === 1 ? " is" : " are") +
-      " in the table only: merged into a smaller-taxa box, beyond the last column, at a hidden level," +
-      " outside the zoomed part, or with a count of 0."));
+      (App.data.format === "metaphlan"
+        ? " in the table only: merged into a smaller-taxa box, beyond the last column, outside the zoomed part," +
+          " or with a value of 0."
+        : " in the table only: merged into a smaller-taxa box, beyond the last column, at a hidden level," +
+          " outside the zoomed part, or with a count of 0.")));
+  }
+
+  function placeholderNote(s) {
+    var k = App.data.format === "metaphlan" ? s.placeholders : 0;
+    return k ? " " + View.num(k) + (k === 1 ? " group with no row in this file is" : " groups with no row in this file are") +
+      " in the chart only." : "";
   }
 
   function rowEl(n, total, selected) {
@@ -210,7 +230,12 @@ var Tables = (function () {
     name.title = n.name;
     tr.appendChild(name);
     tr.appendChild(td(n.rank, "rank"));
-    tr.appendChild(td(String(n.taxid), "taxid"));
+    tr.appendChild(td(n.taxid === null ? "" : String(n.taxid), "taxid"));
+    if (n.text !== null) {  // MetaPhlAn: the value as written; no direct count, no share of a total
+      name.title = n.key;
+      tr.appendChild(td(n.text, "clade", n.clade));
+      return tr;
+    }
     tr.appendChild(td(View.num(n.clade), "clade", n.clade));
     tr.appendChild(td(View.num(n.direct), "direct", n.direct));
     tr.appendChild(td(View.pct(n.clade, total), "pct"));
@@ -271,12 +296,12 @@ var Tables = (function () {
     var search = byId("search");
     if (search.value !== state.search) search.value = state.search;
     renderHead(state);
-    var all = tree.order.length, n = sampleBody.items.length;
+    var all = sorted(tree, "line", false).length, n = sampleBody.items.length;
     byId("rows-note").textContent = state.search.trim()
       ? View.num(n) + " of " + View.num(all) + " report rows match the search, whatever the chart shows."
       : "All " + View.num(all) + " rows of the report, whatever the chart shows" +
         (state.sortKey === "line" && !state.sortDesc ? ", in report order." : ".") +
-        " Select a row to zoom the chart to it.";
+        " Select a row to zoom the chart to it." + placeholderNote(s);
     renderStatus(state, n);
     drawWindow();
   }
@@ -349,8 +374,9 @@ var Tables = (function () {
     if (crossShown.recs !== recs) {
       crossShown.recs = recs;
       crossShown.lower = new Map();
+      var mpa = App.data.format === "metaphlan";
       recs.forEach(function (r) {
-        crossShown.lower.set(r, r.variants.map(function (v) { return v.name.toLowerCase(); }));
+        crossShown.lower.set(r, mpa ? [r.key.toLowerCase()] : r.variants.map(function (v) { return v.name.toLowerCase(); }));
       });
       crossShown.sortId = null;
     }
@@ -366,11 +392,12 @@ var Tables = (function () {
     var m = /^(clade|direct):([0-9]+)$/.exec(key);
     if (m) {
       var field = m[1], s = Number(m[2]);
-      for (i = 0; i < recs.length; i++) (recs[i].per[s] ? idx : missing).push(i);
+      // Not listed, or a MetaPhlAn group with no row: no value, so last in both directions.
+      for (i = 0; i < recs.length; i++) (recs[i].per[s] && recs[i].per[s].clade !== null ? idx : missing).push(i);
       val = function (k) { return recs[k].per[s][field]; };
     } else {
       for (i = 0; i < recs.length; i++) idx.push(i);
-      val = key === "taxid" ? function (k) { return recs[k].taxid; }
+      val = key === "taxid" ? function (k) { return recs[k].taxid === null ? -1 : recs[k].taxid; }
           : key === "name" ? function (k) { return crossShown.lower.get(recs[k])[0]; }
           : key === "rank" ? function (k) { return recs[k].variants[0].rank; }
           : null;
@@ -399,23 +426,32 @@ var Tables = (function () {
     var e = td(text, field, value);
     e.setAttribute("data-sample", String(sample));
     if (text === "not listed") e.setAttribute("data-listed", "no");
+    if (text === "no row in this file") e.setAttribute("data-listed", "placeholder");
     return e;
   }
 
   function crossRow(r) {
     var samples = App.data.samples, direct = crossShown.direct;
-    var tr = document.createElement("tr");
-    tr.setAttribute("data-taxid", String(r.taxid));
+    var tr = document.createElement("tr"), mpa = App.data.format === "metaphlan";
+    tr.setAttribute("data-key", r.key);
+    if (!mpa) tr.setAttribute("data-taxid", String(r.taxid));
     tr.setAttribute("data-flagged", r.flagged ? "yes" : "no");
     if (r.flagged) tr.className = "flagged";
-    tr.appendChild(td(String(r.taxid), "taxid"));
-    var names = Model.distinct(r, "name").join("; ");
+    tr.appendChild(td(mpa ? Model.distinct(r, "taxid").filter(function (t) { return t !== null; }).join("; ")
+                          : String(r.taxid), "taxid"));
+    var names = mpa ? r.key : Model.distinct(r, "name").join("; ");
     var name = td(r.flagged ? "Flagged: " + names : names, "name");
     name.title = names;
     tr.appendChild(name);
     tr.appendChild(td(Model.distinct(r, "rank").join("; "), "rank"));
     for (var i = 0; i < samples.length; i++) {
       var p = r.per[i];
+      if (mpa) {  // the value as written; no direct count, no share of a total
+        if (!p) tr.appendChild(crossTd("not listed", "clade", i));
+        else if (p.placeholder) tr.appendChild(crossTd("no row in this file", "clade", i));
+        else tr.appendChild(crossTd(p.text, "clade", i, p.clade));
+        continue;
+      }
       if (!p) {
         tr.appendChild(crossTd("not listed", "clade", i));
         if (direct) tr.appendChild(crossTd("not listed", "direct", i));
@@ -432,7 +468,7 @@ var Tables = (function () {
     r.variants.forEach(function (v, k) {
       var vr = document.createElement("tr"), c = document.createElement("td");
       vr.className = "variant";
-      vr.setAttribute("data-variant-of", String(r.taxid));
+      vr.setAttribute("data-variant-of", mpa ? r.key : String(r.taxid));
       c.colSpan = crossShown.cols;
       function part(label, field, text) {
         c.appendChild(document.createTextNode(label));
@@ -442,10 +478,14 @@ var Tables = (function () {
         c.appendChild(s);
       }
       c.appendChild(document.createTextNode("Variant " + (k + 1) + " of " + r.variants.length + ": "));
-      part("name ", "name", v.name);
-      part("; rank ", "rank", v.rank);
-      part("; lineage ", "lineage", v.lineage);
-      if (!v.lineage) c.appendChild(document.createTextNode("(none: a top-level row)"));
+      if (mpa) {
+        part("taxid ", "taxid", v.taxid === null ? "none in the file" : String(v.taxid));
+      } else {
+        part("name ", "name", v.name);
+        part("; rank ", "rank", v.rank);
+        part("; lineage ", "lineage", v.lineage);
+        if (!v.lineage) c.appendChild(document.createTextNode("(none: a top-level row)"));
+      }
       part("; in ", "samples", v.samples.map(function (s) { return samples[s].name; }).join(", "));
       vr.appendChild(c);
       frag.appendChild(vr);
@@ -476,22 +516,24 @@ var Tables = (function () {
       b.textContent = text;
       e.appendChild(b);
     }
+    var mpa = App.data.format === "metaphlan";
+    REM.name = mpa ? 30 : 16;  // MetaPhlAn rows show the full clade name
     th("taxid", { "data-field": "taxid" }, function (e) { button(e, "taxid", "Taxid"); });
-    th("name", { "data-field": "name" }, function (e) { button(e, "name", "Name"); });
+    th("name", { "data-field": "name" }, function (e) { button(e, "name", mpa ? "Clade name" : "Name"); });
     th("rank", { "data-field": "rank" }, function (e) { button(e, "rank", "Rank"); });
     samples.forEach(function (s, i) {
       var total = View.num(s.total) + " " + u;
       function sampleHead(e, what, sort, mark) {
         if (sort) button(e, sort, s.name); else e.appendChild(document.createTextNode(s.name));
         e.appendChild(document.createElement("br"));
-        e.appendChild(document.createTextNode("total "));
+        e.appendChild(document.createTextNode(mpa ? "sum of top-level rows " : "total "));
         if (mark) {
           var t = document.createElement("span");
           t.setAttribute("data-total", String(i));
           t.setAttribute("data-value", String(s.total));
-          t.textContent = View.num(s.total);
+          t.textContent = mpa ? Model.format(s.total, s.scale) + "%" : View.num(s.total);
           e.appendChild(t);
-          e.appendChild(document.createTextNode(" " + u));
+          if (!mpa) e.appendChild(document.createTextNode(" " + u));
         } else {
           e.appendChild(document.createTextNode(total));
         }
@@ -499,8 +541,9 @@ var Tables = (function () {
         e.appendChild(document.createTextNode(what));
       }
       th("clade", { "data-sample": String(i), "data-col": "clade" }, function (e) {
-        sampleHead(e, "clade count", "clade:" + i, true);
+        sampleHead(e, mpa ? u : "clade count", "clade:" + i, true);
       });
+      if (mpa) return;
       if (direct) th("direct", { "data-sample": String(i), "data-col": "direct" }, function (e) {
         sampleHead(e, "direct count", "direct:" + i, false);
       });
@@ -539,8 +582,17 @@ var Tables = (function () {
     if (flagged) {
       count(flagged, "cross-flagged");
       text(flagged === 1 ? " taxid is" : " taxids are");
-      text(" flagged: a different name, rank or lineage (the names of its ancestors) in different samples," +
-           " which can happen when the databases differ; each variant is listed under its row. ");
+      text(App.data.format === "metaphlan"
+        ? " flagged: a different taxid in different samples, which can happen when the databases differ;" +
+          " each variant is listed under its row. "
+        : " flagged: a different name, rank or lineage (the names of its ancestors) in different samples," +
+          " which can happen when the databases differ; each variant is listed under its row. ");
+    }
+    if (App.data.format === "metaphlan") {
+      text("Rows are joined on the full clade name. A clade a file does not list shows “not listed”, never 0;" +
+           " a group a file implies but has no row for shows “no row in this file”. Values are relative" +
+           " abundances as written. No differences, ratios or normalisation between samples.");
+      return;
     }
     text("A taxon a report does not list shows “not listed”, never 0. Percentages are of each sample's" +
          " own total. No differences, ratios or normalisation between samples.");
@@ -548,6 +600,7 @@ var Tables = (function () {
 
   function renderCross(state) {
     byId("cross-direct").checked = state.crossDirect;
+    byId("cross-direct-label").hidden = App.data.format === "metaphlan";
     if (state.tab !== "cross") return;
     var recs = crossRecords();
     if (crossShown.headKey !== String(state.crossDirect)) {

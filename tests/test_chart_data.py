@@ -13,6 +13,7 @@ from pathlib import Path
 from taxachitra import chart
 from taxachitra.chart import build_data, render_html
 from taxachitra.kraken2 import read_report
+from taxachitra.metaphlan import read_profile
 
 DATA = Path(__file__).parent / "data"
 BASIC = DATA / "synthetic_basic.kreport"
@@ -51,7 +52,7 @@ def test_nodes_equal_the_report():
 
 def test_top_level_fields():
     d = embedded(render_html(build_data([("a", read_report(BASIC))], "kraken2")))
-    assert d["format_version"] == 1 and d["format"] == "kraken2"
+    assert d["format_version"] == 2 and d["format"] == "kraken2"
     from taxachitra import __version__
     assert d["tool_version"] == __version__
 
@@ -130,3 +131,43 @@ def test_sha256_and_rows_come_from_one_read(monkeypatch):
     assert len(calls) == 1
     assert rep.sha256 == hashlib.sha256(BASIC.read_bytes()).hexdigest()
     assert rep.lines_used == 10
+
+
+# --- format_version 2: units, scale, and MetaPhlAn rows --------------------------
+
+MPA = Path(__file__).parent / "data" / "synthetic_basic.metaphlan"
+
+
+def test_kraken_samples_gain_unit_and_scale():
+    s = embedded(render_html(build_data([("a", read_report(BASIC))], "kraken2")))["samples"][0]
+    assert (s["unit"], s["scale"]) == ("fragments", 0)
+    assert s["lines"] == {"total": 10, "used": 10, "blank": 0, "rejected": 0}
+    b = embedded(render_html(build_data([("a", read_report(BASIC))], "bracken")))["samples"][0]
+    assert b["unit"] == "count (Bracken estimate)"
+
+
+def test_metaphlan_rows_equal_the_file():
+    s = embedded(render_html(build_data([("syn", read_profile(MPA))], "metaphlan")))["samples"][0]
+    assert (s["unit"], s["scale"], s["total"], s["unclassified"]) == ("relative abundance (%)", 5, 10000000, 1000000)
+    assert s["lines"] == {"total": 12, "used": 8, "blank": 0, "header": 4, "rejected": 0}
+    assert (s["database"], s["reads_processed"], s["sample_line"]) == ("#mpa_vTest_202611", "1000", ["SampleID", "syn"])
+    assert (s["other_headers"], s["placeholders"], s["rounding"]) == (0, 1, {"rows": 2, "max": "0.00001"})
+    assert s["sha256"] == hashlib.sha256(MPA.read_bytes()).hexdigest()
+    assert [(w["code"], w["line"], w["delta"]) for w in s["warnings"]] == [("missing_row", None, None)]
+
+    rows = {r[2]: r for r in s["nodes"]}
+    assert len(s["nodes"]) == 9
+    lines = MPA.read_text(encoding="utf-8").splitlines()
+    for line_no, line in enumerate(lines[4:], start=5):
+        clade, taxids, text, extra = line.split("\t")
+        r = rows[clade]
+        assert (r[0], r[1], r[2], r[11], r[10], r[12]) == (line_no, line_no, clade, taxids, text, extra)
+    bacilli = rows["k__Bacteria|p__Firmicutes|c__Bacilli"]
+    assert bacilli == [10, 10, "k__Bacteria|p__Firmicutes|c__Bacilli", 91061, "Bacilli", "c", 8,
+                       6000000, None, "leaf", "60.0", "2|1239|91061", "s__Other_species"]
+    assert rows["k__Bacteria"][7:10] == [8900000, -1, "rounding"]
+    assert rows["UNCLASSIFIED"][3:10] == [None, "UNCLASSIFIED", "U", None, 1000000, None, "unclassified"]
+    placeholder = rows["k__Archaea|p__Euryarchaeota"]
+    assert placeholder == [13, None, "k__Archaea|p__Euryarchaeota", None, "Euryarchaeota", "p", 7,
+                           None, None, "placeholder", None, "", ""]
+    assert rows["k__Archaea|p__Euryarchaeota|c__Methanobacteria"][6] == 13

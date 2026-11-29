@@ -9,18 +9,29 @@ var Model = (function () {
     return /[0-9]/.test(rank);
   }
 
+  // Larger first; a placeholder (no value) by its drawn size; then taxid, then key.
   function byCladeThenTaxid(a, b) {
-    return b.clade - a.clade || a.taxid - b.taxid;
+    var av = a.clade === null ? a.size : a.clade, bv = b.clade === null ? b.size : b.clade;
+    return bv - av || (a.taxid || 0) - (b.taxid || 0) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   }
 
-  // sample.nodes rows: [taxid, name, rank, parentLine, clade, direct, line]
-  function buildTree(sample) {
+  // Every node, whatever the format: line is the row's id in the page (the report line,
+  // or for a MetaPhlAn placeholder an id after the file's last line); fileLine is the
+  // report line, or null for a placeholder; key joins rows across samples (the taxid for
+  // Kraken2 and Bracken, the full clade name for MetaPhlAn).
+  // Kraken2/Bracken rows: [taxid, name, rank, parentLine, clade, direct, line].
+  // MetaPhlAn rows: [id, line, key, taxid, name, rank, parentId, value, delta, status, text,
+  //   taxidPath, additionalSpecies]; delta and status come from the check, so only a
+  //   mismatch draws a remainder: rounding differences and whole leaves do not.
+  function buildTree(sample, format) {
+    if (format === "metaphlan") return buildMpaTree(sample);
     var byLine = {};
     var roots = [];
     var order = [];
     sample.nodes.forEach(function (r) {
       var node = {
-        taxid: r[0], name: r[1], rank: r[2], line: r[6], clade: r[4], direct: r[5],
+        taxid: r[0], key: String(r[0]), name: r[1], rank: r[2], line: r[6], fileLine: r[6],
+        clade: r[4], direct: r[5], placeholder: false, status: null, text: null,
         parent: r[3] === null ? null : byLine[r[3]], children: [], delta: 0, warnings: []
       };
       byLine[node.line] = node;
@@ -32,10 +43,44 @@ var Model = (function () {
       for (var i = 0; i < n.children.length; i++) sum += n.children[i].clade;
       n.delta = n.clade - n.direct - sum;
     });
+    return attachWarnings(sample, { roots: roots, byLine: byLine, order: order });
+  }
+
+  function buildMpaTree(sample) {
+    var byLine = {};
+    var roots = [];
+    var made = sample.nodes.map(function (r) {
+      var node = {
+        line: r[0], fileLine: r[1], key: r[2], taxid: r[3], name: r[4], rank: r[5],
+        clade: r[7], direct: 0, delta: r[9] === "mismatch" ? r[8] : 0, checkDelta: r[8], status: r[9], text: r[10],
+        taxidPath: r[11], additionalSpecies: r[12], placeholder: r[9] === "placeholder",
+        parent: null, children: [], warnings: []
+      };
+      byLine[node.line] = node;
+      return node;
+    });
+    // Placeholders follow their children in the data, so link after every node exists.
+    sample.nodes.forEach(function (r, i) {
+      var node = made[i];
+      node.parent = r[6] === null ? null : byLine[r[6]];
+      if (node.parent) node.parent.children.push(node); else roots.push(node);
+    });
+    // Parents before children, as the Kraken2 file order gives, without recursion.
+    var order = [], stack = roots.slice().reverse();
+    while (stack.length) {
+      var n = stack.pop();
+      order.push(n);
+      for (var j = n.children.length - 1; j >= 0; j--) stack.push(n.children[j]);
+    }
+    return attachWarnings(sample, { roots: roots, byLine: byLine, order: order });
+  }
+
+  function attachWarnings(sample, tree) {
+    var byLine = tree.byLine;
     sample.warnings.forEach(function (w) {
       if (byLine[w.line]) byLine[w.line].warnings.push(w);
     });
-    return { roots: roots, byLine: byLine, order: order };
+    return tree;
   }
 
   // A view node copies its row and adds the counts of hidden rows absorbed into it;
@@ -63,7 +108,7 @@ var Model = (function () {
         return;
       }
       var v = {
-        node: n, taxid: n.taxid, name: n.name, rank: n.rank, line: n.line,
+        node: n, taxid: n.taxid, key: n.key, name: n.name, rank: n.rank, line: n.line,
         clade: n.clade, direct: n.direct, delta: n.delta, warnings: n.warnings,
         unaccounted: Math.max(n.delta, 0), over: Math.max(-n.delta, 0), overDirect: n.delta < 0 && n.direct > 0,
         hiddenDirect: 0, hiddenUnaccounted: 0, hiddenOver: 0, hiddenOverDirect: false, hiddenWarnings: [], hiddenZero: 0,
@@ -74,14 +119,14 @@ var Model = (function () {
       order.push(v);
       if (up) up.children.push(v); else roots.push(v);
     });
-    roots.sort(byCladeThenTaxid);
     for (var k = order.length - 1; k >= 0; k--) {
       var v = order[k];
       v.children.sort(byCladeThenTaxid);
       var inner = v.direct + v.hiddenDirect + v.unaccounted + v.hiddenUnaccounted;
       for (var j = 0; j < v.children.length; j++) inner += v.children[j].size;
-      v.size = Math.max(v.clade, inner);
+      v.size = Math.max(v.clade, inner);  // a placeholder has no clade: Math.max(null, x) is x
     }
+    roots.sort(byCladeThenTaxid);
     return { roots: roots, hidden: hidden, byLine: byLine };
   }
 
@@ -127,12 +172,13 @@ var Model = (function () {
       var item = stack.pop(), v = item.v, d = item.depth + 1;
       if (d >= columns) continue;
       var x = d * colW, scale = v.size > 0 ? item.h / v.size : 0, y = item.y;
-      var small = { count: 0, value: 0, size: 0, over: 0, overDirect: false, unaccounted: 0, atHidden: 0, lines: [] };
+      var small = { count: 0, value: 0, size: 0, over: 0, overDirect: false, unaccounted: 0, atHidden: 0, lines: [],
+                    placeholders: 0 };
       for (var i = 0; i < v.children.length; i++) {
         var c = v.children[i], h = c.size * scale;
         if (h < minPx) {
           small.count++;
-          small.value += c.clade;
+          if (c.clade === null) small.placeholders++; else small.value += c.clade;  // a placeholder has no value
           small.size += c.size;
           small.over += c.over + c.hiddenOver;
           if (c.overDirect || c.hiddenOverDirect) small.overDirect = true;
@@ -147,8 +193,11 @@ var Model = (function () {
       }
       if (small.count) {
         var sh = small.size * scale;
-        boxes.push({ line: v.line, kind: "small", value: small.value, count: small.count,
+        // A block made only of placeholders has no value.
+        boxes.push({ line: v.line, kind: "small", value: small.count === small.placeholders ? null : small.value,
+                     count: small.count,
                      lines: small.lines, unaccounted: small.unaccounted, atHidden: small.atHidden,
+                     placeholders: small.placeholders,
                      x: x, y: y, w: colW, h: sh, over: small.over, overDirect: small.overDirect, more: false });
         y += sh;
       }
@@ -162,6 +211,15 @@ var Model = (function () {
       }
     }
     return { boxes: boxes };
+  }
+
+  // An exact decimal string with `scale` decimal places for an integer number of units of
+  // 10**-scale (the same text as the Python side's format_units).
+  function format(units, scale) {
+    var digits = String(Math.abs(units));
+    while (digits.length < scale + 1) digits = "0" + digits;
+    var text = scale === 0 ? digits : digits.slice(0, -scale) + "." + digits.slice(-scale);
+    return (units < 0 ? "-" : "") + text;
   }
 
   // Percentage (0-100) of total, or null when the total is 0.
@@ -184,32 +242,50 @@ var Model = (function () {
   //     The lineage text is filled in for flagged records only; for the others it is null.
   // Linear in the rows of all trees: lineages are compared by an interned id built from the
   // parent's id and name, and variants are found through a key, not by scanning.
-  function cross(trees) {
-    var byTaxid = new Map(), out = [], lineageIds = new Map(), variantOf = new Map();
+  // MetaPhlAn (format "metaphlan"): records are keyed by the full clade name, so name, rank
+  // and lineage cannot differ; a record is flagged when its taxid differs between samples.
+  // per[i] of a group sample i implies but has no row for is {placeholder: true, clade: null}.
+  function cross(trees, format) {
+    var mpaFormat = format === "metaphlan";
+    var byKey = new Map(), out = [], lineageIds = new Map(), variantOf = new Map();
     trees.forEach(function (tree, s) {
       var lid = {};  // report line -> lineage id
-      tree.order.forEach(function (n) {
-        var id = 0;
-        if (n.parent) {
-          var k = lid[n.parent.line] + "\u0000" + n.parent.name;
-          id = lineageIds.get(k);
-          if (id === undefined) { id = lineageIds.size + 1; lineageIds.set(k, id); }
+      var rows = !mpaFormat ? tree.order : tree.order.filter(function (n) { return !n.placeholder; })
+        .sort(function (a, b) { return a.line - b.line; });
+      rows.forEach(function (n) {
+        var vk;
+        if (mpaFormat) {
+          vk = n.key + "\u0000" + (n.taxid === null ? "" : n.taxid);
+        } else {
+          var id = 0;
+          if (n.parent) {
+            var k = lid[n.parent.line] + "\u0000" + n.parent.name;
+            id = lineageIds.get(k);
+            if (id === undefined) { id = lineageIds.size + 1; lineageIds.set(k, id); }
+          }
+          lid[n.line] = id;
+          vk = n.taxid + "\u0000" + id + "\u0000" + n.rank + "\u0000" + n.name;
         }
-        lid[n.line] = id;
-        var r = byTaxid.get(n.taxid);
+        var r = byKey.get(n.key);
         if (!r) {
-          r = { taxid: n.taxid, variants: [], flagged: false, per: new Array(trees.length).fill(null) };
-          byTaxid.set(n.taxid, r);
+          r = { key: n.key, taxid: n.taxid, variants: [], flagged: false, per: new Array(trees.length).fill(null) };
+          byKey.set(n.key, r);
           out.push(r);
         }
-        r.per[s] = { clade: n.clade, direct: n.direct };
-        var vk = n.taxid + "\u0000" + id + "\u0000" + n.rank + "\u0000" + n.name, v = variantOf.get(vk);
+        r.per[s] = { clade: n.clade, direct: n.direct, text: n.text, placeholder: false };
+        var v = variantOf.get(vk);
         if (!v) {
-          v = { name: n.name, rank: n.rank, lineage: null, samples: [], node: n };
+          v = { name: n.name, rank: n.rank, taxid: n.taxid, lineage: null, samples: [], node: n };
           variantOf.set(vk, v);
           r.variants.push(v);
         }
         v.samples.push(s);
+      });
+    });
+    if (mpaFormat) trees.forEach(function (tree, s) {
+      tree.order.forEach(function (n) {
+        var r = n.placeholder ? byKey.get(n.key) : null;
+        if (r && !r.per[s]) r.per[s] = { clade: null, direct: null, text: null, placeholder: true };
       });
     });
     out.forEach(function (r) {
@@ -228,5 +304,5 @@ var Model = (function () {
   }
 
   return { buildTree: buildTree, viewTree: viewTree, size: size, layout: layout, percent: percent,
-           cross: cross, distinct: distinct };
+           cross: cross, distinct: distinct, format: format };
 })();
