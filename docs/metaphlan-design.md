@@ -1,6 +1,6 @@
 # Design: MetaPhlAn input
 
-Dated 2026-11-28. Status: **approved 2026-11-28; built 2026-11-29** on branch `feat/metaphlan`, except the comparison with Krona (see the end of this document). Related: [chart-design.md](chart-design.md) (the page this extends), [research.md](research.md).
+Dated 2026-11-28. Status: **approved 2026-11-28; built 2026-11-29** on branch `feat/metaphlan`, including the comparison with Krona (research.md section 11). Related: [chart-design.md](chart-design.md) (the page this extends), [research.md](research.md).
 
 ## Intent
 
@@ -162,4 +162,4 @@ As built, checked against the code:
 - A box's drawn height can exceed its value where the rows beneath it exceed it by rounding only (for example 89.00001 drawn for a row of 89.0), so that nothing overlaps; its labels keep the file's value.
 - The cross-sample table shows the full clade name in its name column, with the taxids in its taxid column; the sample table shows the name and gives the full clade name as the cell's tooltip.
 - The share of a parent is computed in the browser and shown with the file's decimal places.
-- Not done: the comparison with Krona. It needs Krona installed, which has not been agreed.
+- Rows with nothing beneath them above the deepest rank carry the warning outline, as the design says.

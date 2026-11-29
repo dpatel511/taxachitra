@@ -109,7 +109,7 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 - The exported SVG fixes the length of each text line. A viewer that ignores that length and uses a wider font may clip the text, including a count, with no mark that it was cut.
 - MetaPhlAn values are relative abundances. The page shows no read counts for them, and a profile from one database version may name clades differently from another, so the cross-sample table may not join them.
 - Tested on four real MetaPhlAn profiles (databases `mpa_v31_CHOCOPhlAn_201901` and `mpa_vOct22_CHOCOPhlAnSGB_202212`; [docs/research.md](docs/research.md), section 11). Not checked: output of other MetaPhlAn 4 releases, values written in exponent form or with 6 or 7 decimal places, the `UNCLASSIFIED` row in a real file.
-- No comparison with Krona or another tool has been run for MetaPhlAn profiles.
+- Compared with Krona on the four MetaPhlAn profiles ([docs/research.md](docs/research.md), section 11): with MetaPhlAn's own converter, Krona's chart puts each species at the top level under its taxid, and leaves out the unclassified row, the `t__` rows and groups with no species beneath them. On these small files Krona's path wrote and opened faster; taxachitra's files were smaller.
 - Only headless Chromium has been tested.
 - The largest inputs tested are those under [Measurements](#measurements): 1 sample of 100,000 rows and 50 samples of 5,000 rows, synthetic. Real reports tested: Bracken's sample report and two Kraken2 v2.0.8_beta reports ([docs/research.md](docs/research.md), section 11).
 
