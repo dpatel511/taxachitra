@@ -267,3 +267,13 @@ def test_hostile_names_kept_exact():
                    (f"k__A|p__B|c__C|o__D|f__E|g__F|{name}", "1|2|3|4|5|6|7", "100.0"))
     assert prof.ok
     assert prof.nodes[-1].name == name[3:]
+
+
+def test_huge_exponent_is_rejected_not_raised():
+    prof = profile(("k__A", "1", "1e-99999999999999999999"), ("k__B", "2", "100.0"))
+    assert codes(prof) == ["bad_number"] and accounted(prof)
+
+
+def test_oversized_taxid_is_rejected_not_raised():
+    prof = profile(("k__A", "9" * 5000, "100.0"), ("k__B", "2", "100.0"))
+    assert codes(prof) == ["bad_taxid_path"] and accounted(prof)

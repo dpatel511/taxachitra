@@ -224,7 +224,8 @@ var View = (function () {
   }
 
   function isWarn(b, v) {
-    if (b.kind === "taxon") return b.over > 0 || v.unaccounted > 0 || v.hiddenUnaccounted > 0;
+    if (b.kind === "taxon") return b.over > 0 || v.unaccounted > 0 || v.hiddenUnaccounted > 0 ||
+                                   v.node.status === "no_rows_beneath";
     if (b.kind === "small") return b.over > 0 || b.unaccounted > 0;
     return b.kind === "unaccounted" || b.kind === "hidden-unaccounted";
   }
@@ -244,8 +245,11 @@ var View = (function () {
       return [mark + v.name, t.join("\n"), num(v.clade) + " (" + pct(v.clade, total) + ")"];
     }
     if (b.kind === "small") {
-      var head = b.count + (b.count === 1 ? " smaller taxon: " : " smaller taxa: ") + amount(b.value);
-      var s = [head + " " + u + " under " + v.name + ", merged because each is under 2 px high"];
+      var head = b.value === null
+        ? b.count + (b.count === 1 ? " group" : " groups") + " with no row in this file"
+        : b.count + (b.count === 1 ? " smaller taxon: " : " smaller taxa: ") + amount(b.value);
+      var s = [head + (b.value === null ? "" : " " + u + (b.placeholders ? " (sum of the listed rows)" : "")) +
+               " under " + v.name + ", merged because each is under 2 px high"];
       // Placeholder ids follow the file's last line; they are not report lines.
       var fileLines = b.lines.filter(function (l) { return l <= cur.lines.total; });
       var shown = fileLines.slice(0, 20).join(", ");
@@ -308,7 +312,8 @@ var View = (function () {
 
   function drawBox(b, v, tree, total, selected, zeroUnder, query) {
     var kind = b.kind, warn = isWarn(b, v);
-    var match = query !== "" && kind === "taxon" && Tables.matches(v, query);
+    // A placeholder is not a report row, so it is never marked as a match.
+    var match = query !== "" && kind === "taxon" && !v.node.placeholder && Tables.matches(v, query);
     var cls = "box " + kind + (REMAINDER[kind] ? " remainder" : "") + (warn ? " warn" : "") +
       (kind === "taxon" && v.node.placeholder ? " placeholder" : "") +
       (kind === "taxon" && b.line === selected ? " selected" : "") + (match ? " match" : "");

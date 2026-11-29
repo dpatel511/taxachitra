@@ -32,8 +32,10 @@ COLUMNS = ["clade_name", "NCBI_tax_id", "relative_abundance"]
 OPTIONAL_COLUMN = "additional_species"
 MAX_PLACES = 9
 _PART_RE = re.compile(r"^([a-z])__(.*)$")
-_NUMBER_RE = re.compile(r"^[0-9]+(\.[0-9]+)?([eE]-?[0-9]+)?$")
-_TAXID_RE = re.compile(r"^[0-9]*$")
+# At most three exponent digits and 18 taxid digits, so that no value or taxid is too large to
+# convert: anything longer is rejected as a problem, not raised.
+_NUMBER_RE = re.compile(r"^[0-9]+(\.[0-9]+)?([eE]-?[0-9]{1,3})?$")
+_TAXID_RE = re.compile(r"^[0-9]{0,18}$")
 _READS_RE = re.compile(r"^#([0-9]+) reads processed$")
 
 

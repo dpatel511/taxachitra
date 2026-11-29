@@ -193,7 +193,9 @@ var Model = (function () {
       }
       if (small.count) {
         var sh = small.size * scale;
-        boxes.push({ line: v.line, kind: "small", value: small.value, count: small.count,
+        // A block made only of placeholders has no value.
+        boxes.push({ line: v.line, kind: "small", value: small.count === small.placeholders ? null : small.value,
+                     count: small.count,
                      lines: small.lines, unaccounted: small.unaccounted, atHidden: small.atHidden,
                      placeholders: small.placeholders,
                      x: x, y: y, w: colW, h: sh, over: small.over, overDirect: small.overDirect, more: false });

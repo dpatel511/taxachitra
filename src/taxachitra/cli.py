@@ -159,7 +159,8 @@ def _run_chart(args: argparse.Namespace) -> int:
 def _too_large(rep: Union[Report, Profile]) -> bool:
     if isinstance(rep, Profile):
         return rep.total > MAX_EXACT or any(
-            (n.value or 0) > MAX_EXACT or abs(n.delta or 0) > MAX_EXACT for n in rep.nodes)
+            (n.value or 0) > MAX_EXACT or abs(n.delta or 0) > MAX_EXACT or (n.taxid or 0) > MAX_EXACT
+            for n in rep.nodes)
     # The page keys rows by taxid across samples, so a taxid must be exact as well.
     return rep.total > MAX_EXACT or any(
         n.clade_count > MAX_EXACT or n.direct_count > MAX_EXACT or n.taxid > MAX_EXACT for n in rep.nodes)

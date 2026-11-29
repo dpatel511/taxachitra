@@ -147,3 +147,34 @@ def test_hostile_names_are_text(open_chart):
     assert page.locator("#icicle img, #details img").count() == 0
     assert page.evaluate("window.pwned") is None
     assert name[3:] in page.locator("#details h2").inner_text()
+
+
+ONLY_PLACEHOLDER_MERGED = HEADER + "k__A\t1\t100.0\t\nk__A|p__P0\t1|2\t99.0\t\nk__A|p__Q|c__R\t1||3\t0.00001\t\n"
+
+
+def test_merged_block_of_placeholders_shows_no_number(open_chart):
+    page = open_chart({"m.metaphlan": ONLY_PLACEHOLDER_MERGED}, fmt="metaphlan")
+    small = page.locator('#icicle g[data-kind="small"]')
+    assert small.count() == 1
+    assert small.get_attribute("data-value") is None
+    title = small.locator("title").text_content()
+    assert "0.00000" not in title and "no row in this file" in title
+
+
+def test_row_with_nothing_beneath_carries_the_warning_mark(open_chart):
+    text = BASIC + "k__Bacteria|p__Bacteroidetes|c__Bacteroidia|o__Bacteroidales\t2|976|200643|171549\t29.0\t\n"
+    page = open_chart({"n.metaphlan": text}, fmt="metaphlan")
+    assert "warn" in box(page, 10).get_attribute("class")     # c__Bacilli: nothing beneath, above o__
+    assert "warn" not in box(page, 13).get_attribute("class")  # o__Bacteroidales: the deepest rank
+
+
+def test_sample_switch_keeps_the_clade(open_chart):
+    nulls = HEADER + "k__A\t\t50.0\t\nk__B\t\t50.0\t\nk__B|p__Y\t|\t50.0\t\n"
+    page = open_chart({"a.metaphlan": nulls, "b.metaphlan": nulls}, fmt="metaphlan", names=["a", "b"])
+    page.evaluate("App.set({focusLine: 4, selectedLine: 4})")
+    page.evaluate("App.set({sampleIndex: 1})")
+    assert page.evaluate("[App.state().focusLine, App.state().selectedLine]") == [4, 4]
+    two = open_chart({"s.metaphlan": BASIC, "t.metaphlan": BASIC}, fmt="metaphlan", names=["s", "t"])
+    two.evaluate("App.set({focusLine: 5, selectedLine: 5})")   # UNCLASSIFIED
+    two.evaluate("App.set({sampleIndex: 1})")
+    assert two.evaluate("[App.state().focusLine, App.state().selectedLine]") == [5, 5]

@@ -72,9 +72,12 @@ var Export = (function () {
   // (its own or a merged one): those boxes carry the warning outline.
   function warningSentence(st, s, tree) {
     var view = App.view(st.sampleIndex, st.mainOnly), boxed = View.facts().boxed;
-    var uneven = 0, marked = 0, pctCol = 0, other = 0;
+    var uneven = 0, marked = 0, pctCol = 0, other = 0, groups = 0, beneath = 0;
+    var mpa = App.data.format === "metaphlan";
     s.warnings.forEach(function (w) {
       if (w.code === "pct_mismatch") { pctCol++; return; }
+      if (mpa && w.code === "missing_row") { groups++; return; }
+      if (mpa && w.code === "no_rows_beneath") { beneath++; return; }
       if (w.code !== "clade_mismatch") { other++; return; }
       uneven++;
       var n = w.line === null ? null : tree.byLine[w.line];
@@ -91,6 +94,10 @@ var Export = (function () {
     }
     if (pctCol) parts.push(plural(pctCol, "percentage-column mismatch", "percentage-column mismatches") +
                            " (not marked in the chart)");
+    if (groups) parts.push(plural(groups, "group with no row in this file", "groups with no row in this file") +
+                           " (dashed boxes labelled so, where drawn)");
+    if (beneath) parts.push(plural(beneath, "row with nothing beneath it", "rows with nothing beneath them") +
+                            " above the file's deepest rank (warning outline, where drawn)");
     if (other) parts.push(plural(other, "other warning", "other warnings") + " (not marked in the chart)");
     return "Warnings in the whole report: " + View.num(s.warnings.length) +
       " (listed in the HTML chart this figure was exported from). " + parts.join("; ") + ".";

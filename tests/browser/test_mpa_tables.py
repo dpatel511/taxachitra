@@ -124,3 +124,14 @@ def test_hostile_names_exact_in_tsv(open_chart):
     page = open_chart({"h.metaphlan": text, "g.metaphlan": text}, fmt="metaphlan", names=["h", "g"])
     assert f"k__A|p__B|{name}\tc\t3\t100.0\t6" in page.evaluate("Export.sampleTsv()").split("\n")
     assert f"k__A|p__B|{name}\tc\tno\t100.0\t100.0" in page.evaluate("Export.crossTsv()").split("\n")
+
+
+def test_search_status_ignores_placeholder_boxes(basic):
+    basic.evaluate("App.set({search: 'eury'})")
+    status = basic.locator("#search-status").inner_text()
+    assert basic.locator("#match-boxed").get_attribute("data-value") == "1"
+    assert "-1" not in status and COUNT_WORD.findall(status) == [] and "hidden level" not in status
+    basic.evaluate("App.set({search: 'bacilli'})")
+    basic.evaluate("App.set({columns: 1})")
+    status = basic.locator("#search-status").inner_text()
+    assert "in the table only" in status and COUNT_WORD.findall(status) == []

@@ -206,8 +206,11 @@ var Tables = (function () {
       " in the chart" + (boxed ? ", marked by a bar at the left edge." : ".")));
     var rest = n - boxed;
     if (rest) box.appendChild(document.createTextNode(" " + View.num(rest) + (rest === 1 ? " is" : " are") +
-      " in the table only: merged into a smaller-taxa box, beyond the last column, at a hidden level," +
-      " outside the zoomed part, or with a count of 0."));
+      (App.data.format === "metaphlan"
+        ? " in the table only: merged into a smaller-taxa box, beyond the last column, outside the zoomed part," +
+          " or with a value of 0."
+        : " in the table only: merged into a smaller-taxa box, beyond the last column, at a hidden level," +
+          " outside the zoomed part, or with a count of 0.")));
   }
 
   function placeholderNote(s) {

@@ -89,3 +89,10 @@ def test_chart_refuses_metaphlan_beyond_exact_range(tmp_path, capsys):
     assert "error count_too_large" in capsys.readouterr().err
     assert not out.exists()
     assert main(["check", "--format", "metaphlan", "--quiet", p]) == 0
+
+
+def test_chart_refuses_metaphlan_taxid_beyond_exact_range(tmp_path, capsys):
+    p = write(tmp_path, "t.metaphlan", HEADER + "k__A\t9007199254740995\t100.0\t\n")
+    out = tmp_path / "c.html"
+    assert main(["chart", "--format", "metaphlan", "-o", str(out), "--quiet", p]) == 1
+    assert "error count_too_large" in capsys.readouterr().err and not out.exists()
