@@ -123,9 +123,9 @@ def test_json_stdout_fields_and_values(tmp_path, capsys):
     doc = json.loads(capsys.readouterr().out)
     problem = doc["inputs"][0]["problems"][0]
     assert problem.pop("message")
-    assert doc == {"format_version": 1, "tool_version": "0.0.0", "inputs": [{
-        "path": p, "format": "bracken", "status": "ok",
-        "lines": {"total": 2, "used": 2, "blank": 0, "rejected": 0},
+    assert doc == {"format_version": 2, "tool_version": "0.0.0", "inputs": [{
+        "path": p, "format": "bracken", "unit": "count (Bracken estimate)", "status": "ok",
+        "lines": {"total": 2, "used": 2, "blank": 0, "header": 0, "rejected": 0},
         "total": 100, "unclassified": None, "errors": 0, "warnings": 1,
         "problems": [{"line": 1, "severity": "warning", "code": "clade_mismatch", "delta": 3}]}]}
 
@@ -144,7 +144,7 @@ def test_json_file_written_and_replaced(tmp_path, capsys):
     out = tmp_path / "s.json"
     out.write_text("old")
     assert main(["check", "--format", "kraken2", "--json", str(out), p]) == 0
-    assert json.loads(out.read_text())["format_version"] == 1
+    assert json.loads(out.read_text())["format_version"] == 2
     assert capsys.readouterr().out == ""
     assert sorted(f.name for f in tmp_path.iterdir()) == ["good", "s.json"]
 
