@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Optional, Union
 
 from taxachitra import __version__
-from taxachitra.chart import build_data, render_html
+from taxachitra.chart import UNITS, build_data, render_html
 from taxachitra.kraken2 import Report, read_report
 from taxachitra.metaphlan import Profile, format_units, read_profile
 
@@ -21,8 +21,6 @@ OK, INVALID, USAGE, RUNTIME = 0, 1, 2, 3
 EXIT_FOR_STATUS = {"ok": OK, "invalid": INVALID, "unreadable": RUNTIME}
 MAX_EXACT = 2**53 - 1  # the largest integer the page's JavaScript holds exactly
 FORMATS = ["kraken2", "bracken", "metaphlan"]
-UNITS = {"kraken2": "fragments", "bracken": "count (Bracken estimate)",
-         "metaphlan": "relative abundance (%)"}
 
 
 def main(argv: Optional[list[str]] = None) -> int:

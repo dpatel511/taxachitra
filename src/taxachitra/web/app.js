@@ -30,7 +30,7 @@ var App = (function () {
 
   function tree(i) {
     if (!trees[i]) {
-      trees[i] = Model.buildTree(data.samples[i]);
+      trees[i] = Model.buildTree(data.samples[i], data.format);
       var m = {};
       trees[i].order.forEach(function (n) { m[n.taxid] = n.line; });
       taxidLines[i] = m;
