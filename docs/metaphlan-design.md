@@ -1,6 +1,6 @@
 # Design: MetaPhlAn input
 
-Dated 2026-11-28. Status: **approved 2026-11-28**. Nothing described here is built. Related: [chart-design.md](chart-design.md) (the page this extends), [research.md](research.md).
+Dated 2026-11-28. Status: **approved 2026-11-28; built 2026-11-29** on branch `feat/metaphlan`, except the comparison with Krona (see the end of this document). Related: [chart-design.md](chart-design.md) (the page this extends), [research.md](research.md).
 
 ## Intent
 
@@ -151,3 +151,15 @@ This needs Krona (Perl) installed; that is asked for before installing. The rest
 ## Left to the builder
 
 Module layout (a `metaphlan.py` beside `kraken2.py`, and how much they share); how the page code branches on format; visual styling of placeholders; wording of notes within the rules above.
+
+## Differences from this design
+
+As built, checked against the code:
+
+- `count_too_large` applies to `chart` only, as for Kraken2; `check` reports such a file without that error.
+- The `check` diagnostics line for MetaPhlAn adds the header line count, placeholders and rounding (`placeholders=1 rounding=2 (max 0.00001)`). Kraken2 and Bracken lines are unchanged; their JSON entries gain `unit` and `lines.header`.
+- In the page, a placeholder's id is a number after the file's last line; it is never shown as a line.
+- A box's drawn height can exceed its value where the rows beneath it exceed it by rounding only (for example 89.00001 drawn for a row of 89.0), so that nothing overlaps; its labels keep the file's value.
+- The cross-sample table shows the full clade name in its name column, with the taxids in its taxid column; the sample table shows the name and gives the full clade name as the cell's tooltip.
+- The share of a parent is computed in the browser and shown with the file's decimal places.
+- Not done: the comparison with Krona. It needs Krona installed, which has not been agreed.
