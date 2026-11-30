@@ -233,6 +233,31 @@ def test_bad_row_is_rejected_and_accounted(row, code):
     assert rep.lines_used + rep.lines_skipped + rep.lines_rejected == rep.lines_total
 
 
+# Python's int() and float() also take "+5", "1_000", " 5", "nan", "inf" and digits of other
+# scripts; Kraken2 and Bracken write none of these, so each one rejects its row.
+@pytest.mark.parametrize("column, value", [
+    (1, "+10"), (1, "1_0"), (1, " 10"), (1, "10 "), (1, "١٠"), (1, "10.0"),
+    (2, "+0"), (2, "0_0"), (2, "٠"),
+    (4, "+1"), (4, "1_1"), (4, "١"), (4, "-1"),
+    (0, "nan"), (0, "inf"), (0, "+100.00"), (0, "-0.00"), (0, "1_00.00"), (0, "1e2"),
+    (0, "100.00 "), (0, "100."), (0, ".5"), (0, "١٠٠.00"),
+])
+def test_number_not_written_by_kraken2_is_rejected(column, value):
+    row = ["100.00", "10", "0", "R", "1", "root"]
+    row[column] = value
+    rep = parse_report(["\t".join(row) + "\n"])
+    assert codes(rep) == ["bad_number", "empty_report"]
+    assert repr(value) in rep.problems[0].message
+    assert (rep.lines_used, rep.lines_rejected) == (0, 1)
+
+
+@pytest.mark.parametrize("pct", ["100.00", "  0.50", "100", "0.123456"])
+def test_padded_and_plain_percentages_are_read(pct):
+    rep = parse_report([f"{pct}\t10\t10\tR\t1\troot\n"])
+    assert rep.lines_used == 1 and codes(rep) == []
+    assert rep.by_taxid[1].pct == float(pct)
+
+
 def test_minimizer_data_report_is_flagged_not_misread():
     rep = parse_report(tsv(("100.00", 10, 10, 5, 4, "R", 1, "root")).splitlines(True))
     assert codes(rep).count("field_count") == 1
