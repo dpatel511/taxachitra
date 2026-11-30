@@ -12,7 +12,7 @@ Two commands, for Kraken2 reports (six columns, from `--report`; or eight, from 
 
 - counts each line as used, blank or rejected, and says why a line was rejected;
 - reads numbers only as Kraken2 and Bracken write them: a count, taxid or percentage in any other form (`+5`, `1_000`, `nan`) rejects its row instead of being converted;
-- builds the taxonomy tree from the indentation, keyed by taxid;
+- builds the taxonomy tree from the indentation, keyed by taxid. When a row is rejected, every row beneath it is rejected too (`parent_rejected`, naming the rejected line) rather than attached elsewhere, and the row above it is not checked against its children. A row rejected for its field count has no known indentation, so the rows after it are read as usual;
 - verifies that each clade count equals its direct count plus its children's clade counts;
 - warns when a percentage disagrees with its counts.
 

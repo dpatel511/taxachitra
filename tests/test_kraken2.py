@@ -319,6 +319,53 @@ def test_other_field_counts_are_rejected(count):
     assert f"found {count}" in rep.problems[0].message
 
 
+# --- rows beneath a rejected row ---------------------------------------------
+
+# C (line 4) is rejected; D (line 5) is its child. B adds up in the file and must not be
+# blamed: D was once attached to B, the last row seen at C's depth.
+CASCADE = [("100.00", 10, 0, "R", 1, "root"),
+           ("100.00", 10, 0, "D", 2, "  A"),
+           ("50.00", 5, 5, "P", 3, "    B"),
+           ("50.00", 5, 0, "X", 4, "    C"),
+           ("50.00", 5, 5, "S", 5, "      D")]
+
+
+def problems(rep):
+    return [(p.line_no, p.code) for p in rep.problems if p.severity == "error"]
+
+
+def test_child_of_a_rejected_row_is_rejected_not_attached_elsewhere():
+    rep = parse_report(tsv(*CASCADE).splitlines(True))
+    assert problems(rep) == [(4, "unknown_rank"), (5, "parent_rejected")]
+    assert "line 4" in rep.problems[1].message
+    assert (rep.lines_used, rep.lines_rejected) == (3, 2)
+    assert [n.line_no for n in rep.by_taxid[3].children] == []
+
+
+def test_whole_subtree_names_the_first_rejected_row_and_ends_at_its_depth():
+    rows = CASCADE + [("10.00", 1, 1, "S1", 6, "        E"),   # grandchild of C
+                      ("0.00", 0, 0, "P", 7, "    F")]        # C's sibling: accepted again
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(4, "unknown_rank"), (5, "parent_rejected"), (6, "parent_rejected")]
+    assert all("line 4" in p.message for p in rep.problems[1:])
+    assert rep.by_taxid[7].parent.taxid == 2 and rep.lines_used == 4
+
+
+def test_rejected_indent_jump_rejects_its_children_too():
+    rows = [("100.00", 10, 10, "R", 1, "root"),
+            ("0.00", 0, 0, "S", 2, "      jumped"),
+            ("0.00", 0, 0, "S1", 3, "        below")]
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(2, "indent_jump"), (3, "parent_rejected")]
+
+
+def test_row_of_unknown_depth_does_not_start_a_cascade():
+    rows = [("100.00", 10, 0, "R", 1, "root"), ("x",), ("100.00", 10, 10, "S", 2, "  A")]
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(2, "field_count")]
+    assert rep.by_taxid[2].parent.taxid == 1
+
+
 def test_duplicate_taxid_is_an_error():
     rep = parse_report(tsv(
         ("100.00", 20, 0, "R", 1, "root"),
