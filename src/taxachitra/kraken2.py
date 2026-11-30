@@ -67,6 +67,7 @@ class Node:
     direct_count: int
     parent: Optional["Node"] = field(default=None, repr=False)
     children: list["Node"] = field(default_factory=list, repr=False)
+    rejected_child: bool = False  # a row beneath it was rejected, so its children cannot be summed
 
 
 @dataclass
@@ -100,6 +101,9 @@ class Report:
 def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool = False) -> Report:
     rep = Report(centrifuge=centrifuge)
     stack: list[Node] = []
+    # (depth, line) of the last rejected row whose depth is known. Rows deeper than it are its
+    # subtree: they are rejected too, never attached to a row that happens to be on the stack.
+    barrier: Optional[tuple[int, int]] = None
 
     for line_no, raw in enumerate(lines, start=1):
         rep.lines_total += 1
@@ -112,9 +116,23 @@ def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool =
             rep.lines_rejected += 1
             continue
 
+        depth = _row_depth(line, rep)
+        if barrier is not None and depth is not None:
+            if depth > barrier[0]:
+                _problem(rep, line_no, "parent_rejected",
+                         f"row is beneath line {barrier[1]}, which was rejected")
+                rep.lines_rejected += 1
+                continue
+            barrier = None
+
         node = _parse_row(line, line_no, rep, stack)
         if node is None:
             rep.lines_rejected += 1
+            if depth is not None:
+                barrier = (depth, line_no)
+                if 0 < depth <= len(stack):
+                    stack[depth - 1].rejected_child = True
+                del stack[depth:]
             continue
         rep.lines_used += 1
         rep.nodes.append(node)
@@ -155,10 +173,22 @@ def _problem(rep: Report, line_no, code, message, severity="error", delta=None) 
     rep.problems.append(Problem(line_no, code, message, severity, delta))
 
 
+def _field_count_ok(fields: list[str], rep: Report) -> bool:
+    counts = (6,) if rep.centrifuge else (6, 8)
+    return len(fields) in counts and not (rep.columns and len(fields) != rep.columns)
+
+
+def _row_depth(line: str, rep: Report) -> Optional[int]:
+    """Depth from the name field's indentation; None when the field count leaves it unknown."""
+    fields = line.split("\t")
+    if not _field_count_ok(fields, rep):
+        return None
+    return (len(fields[-1]) - len(fields[-1].lstrip(" "))) // 2
+
+
 def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optional[Node]:
     fields = line.split("\t")
-    counts = (6,) if rep.centrifuge else (6, 8)
-    if len(fields) not in counts or (rep.columns and len(fields) != rep.columns):
+    if not _field_count_ok(fields, rep):
         expected = (f"{rep.columns} tab-separated fields, as in the first row" if rep.columns
                     else "6 tab-separated fields" if rep.centrifuge
                     else "6 tab-separated fields (8 with minimizer columns)")
@@ -221,7 +251,7 @@ def _reconcile(rep: Report, mismatch_severity: str) -> None:
     for n in rep.nodes:
         child_sum = sum(c.clade_count for c in n.children)
         delta = n.clade_count - n.direct_count - child_sum
-        if delta:
+        if delta and not n.rejected_child:
             _problem(rep, n.line_no, "clade_mismatch",
                      f"{n.name!r} (taxid {n.taxid}): clade count {n.clade_count} != "
                      f"direct {n.direct_count} + children {child_sum} (delta {delta:+d})",

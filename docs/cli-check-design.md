@@ -53,6 +53,7 @@ taxachitra check -h
 - Added 2026-11-30: counts and taxids are ASCII digits only; a percentage is ASCII digits with optional spaces before it and an optional fraction. A sign, underscore, other space, `nan`, `inf`, exponent or a digit from another script rejects the row (`bad_number`). Before this, Python's `int()` and `float()` read `1_000` as 1000 and accepted `+5` and `nan`.
 - Added 2026-11-30: a report may have eight fields (`--report-minimizer-data`). The fourth and fifth, the minimizer counts, must be whole numbers and are not kept; one `minimizer_columns` warning for the whole file says so. Every row of a file must have the field count of its first row (`field_count`).
 - Added 2026-11-30: `--format centrifuge` reads `centrifuge-kreport` output (docs/centrifuge-design.md): six fields only, rank codes U, D, K, P, C, O, F, G, S and `-`, root expected as `-`, mismatches are errors. Under `kraken2` and `bracken` the rank code `-` stays `unknown_rank`, with a message naming `--format centrifuge`.
+- Added 2026-11-30: when a row is rejected and its indentation is known, every row beneath it is rejected as `parent_rejected` (naming the first rejected line) until a row at the same or a shallower depth, and its parent row is not checked against its children (`clade_mismatch`). Before this, such a row could be attached to an earlier row at the rejected row's depth, which then failed `clade_mismatch` although the file's numbers for it were right.
 - Options are validated before any file is read.
 
 ### Streams
