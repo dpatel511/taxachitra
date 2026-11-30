@@ -22,7 +22,7 @@ var View = (function () {
   // does-not-add-up sentence is shown, what the box heights stand for (height) and a sentence
   // shown before it (lead). The figure export repeats them in its caption.
   // boxed: the shown rows that have a drawn box of their own or are in a drawn merged box.
-  var facts = { zeroRows: 0, uneven: false, boxed: {}, height: "", lead: "" };
+  var facts = { zeroRows: 0, uneven: false, boxed: {}, height: "", lead: "", thin: "" };
   var UNEVEN = "Where the report does not add up, a box is drawn tall enough to hold its direct count " +
     "and its children; its labels keep the report's numbers.";
   var HEIGHT = "Box height: clade count.";
@@ -398,6 +398,27 @@ var View = (function () {
     return counts;
   }
 
+  // A top-level row drawn thinner than one label line (root beside a large unclassified row) is
+  // named above the chart with a button that zooms to it. The chart itself stays to scale.
+  var THIN = 14;
+  // Returns the sentence without its buttons, for the exported figure's caption, or "".
+  function renderThin(rows, total) {
+    var p = byId("thin"), said = [];
+    clear(p);
+    p.hidden = !rows.length;
+    if (!rows.length) return "";
+    p.appendChild(document.createTextNode("Too thin to see at this scale: "));
+    rows.forEach(function (r, i) {
+      if (i) p.appendChild(document.createTextNode("; "));
+      var text = r.name + ", " + (mpa() ? (r.node.placeholder ? "no row in this file" : r.node.text + "%")
+                                        : num(r.clade) + " " + unit() + " (" + pct(r.clade, total) + " of total)");
+      said.push(text);
+      p.appendChild(document.createTextNode(text + " "));
+      p.appendChild(html("button", "Show", { type: "button", "data-line": String(r.line) }));
+    });
+    return "Too thin to see at this scale: " + said.join("; ");
+  }
+
   function renderIcicle(state, tree, view, focus) {
     var s = App.data.samples[state.sampleIndex];
     var before = document.activeElement, keep = null;
@@ -451,7 +472,12 @@ var View = (function () {
         zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
       : height + zeroText;
     byId("icicle-note").textContent = note;
-    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, height: height, lead: lead };
+    var thin = renderThin(focus ? [] : view.roots.filter(function (r) {
+      if (!(r.size > 0)) return false;
+      var b = boxes.filter(function (x) { return x.kind === "taxon" && x.line === r.line; })[0];
+      return !b || b.h < THIN;
+    }), s.total);
+    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, height: height, lead: lead, thin: thin };
     if (keep) {
       var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
               svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');
@@ -603,5 +629,5 @@ var View = (function () {
   return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN, amount: amount,
            mpaUneven: MPA_UNEVEN, mpaPlaceholders: MPA_PLACEHOLDERS,
            facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed,
-                                         height: facts.height, lead: facts.lead }; } };
+                                         height: facts.height, lead: facts.lead, thin: facts.thin }; } };
 })();

@@ -94,6 +94,7 @@ One HTML file with every report row embedded and no external reference; a conten
 
 - a header per sample: total with its unit (Kraken2: fragments; Bracken: count, Bracken estimate; Centrifuge: reads, a mate pair counting once), unclassified count and percentage, the check result with its warnings, the file's SHA-256 and the tool version;
 - an icicle chart, all ranks shown, six columns by default; click or Enter zooms, a breadcrumb returns, arrow keys move between boxes. Direct counts, boxes too thin to draw (merged as "k smaller taxa") and, for Bracken, "unaccounted" counts and "children exceed this clade" marks (worded "direct + children exceed" when the row's direct count is part of the excess) are drawn and labelled where they fit;
+- above the chart, any top-level row drawn too thin to read (for example root beside 99% unclassified reads) is named with its count and a Show button that zooms to it, and the exported figure's caption names it too; the chart itself stays to scale;
 - a "main ranks only" switch that states how many rows it hides and shows their counts in the nearest shown ancestor;
 - details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings;
 - a table of every row of the current sample, sortable and searchable (part of a name, ignoring case, or an exact taxid); search also marks matches in the chart;
