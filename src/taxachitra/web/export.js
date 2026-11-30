@@ -121,6 +121,7 @@ var Export = (function () {
     out.push(st.mainOnly ? "Main ranks only: " + plural(App.view(st.sampleIndex, true).hidden, "row", "rows") +
                            (App.data.format === "centrifuge" ? " with rank \"-\" hidden" : " at numbered ranks hidden")
                          : "All ranks shown");
+    if (facts.thin) out.push(facts.thin);
     var sel = svg.querySelector("g.selected[data-kind='taxon']");
     if (sel) {
       var n = tree.byLine[sel.getAttribute("data-line")];

@@ -144,9 +144,11 @@ var App = (function () {
     ["svg", "png", "tsv", "cross-tsv"].forEach(function (kind) {
       document.getElementById("export-" + kind).addEventListener("click", function () { Export.download(kind); });
     });
-    document.getElementById("breadcrumb").addEventListener("click", function (e) {
-      var b = e.target.closest("button");
-      if (b) set({ focusLine: lineOf(b) });
+    ["breadcrumb", "thin"].forEach(function (id) {
+      document.getElementById(id).addEventListener("click", function (e) {
+        var b = e.target.closest("button");
+        if (b) set({ focusLine: lineOf(b) });
+      });
     });
     svg.addEventListener("click", function (e) {
       var g = e.target.closest("g[data-kind]");
