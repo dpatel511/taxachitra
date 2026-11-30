@@ -1,6 +1,6 @@
 # Design: Centrifuge input
 
-Dated 2026-11-30. Status: **proposed**. Related: [chart-design.md](chart-design.md), [cli-check-design.md](cli-check-design.md), [research.md](research.md) sections 6 and 11.
+Dated 2026-11-30. Status: **approved and built 2026-11-30** on branch `feat/centrifuge`. Related: [chart-design.md](chart-design.md), [cli-check-design.md](cli-check-design.md), [research.md](research.md) sections 6 and 11.
 
 ## Intent
 
@@ -27,7 +27,7 @@ Real files, read with a separate parse (str.split only), not committed:
 
 In all six valid files: only the codes U, D, K, P, C, O, F, G, S and `-`; the top level is exactly the `U` row (taxid 0) and a `-` row with taxid 1 named root; every clade count equals its direct count plus its children's clade counts; every percentage is within 0.005 of 100 × clade / total; children are largest first; no duplicate taxid, odd indentation or depth jump; depth up to 31. Both taxpasta files have a `U` row with count 0. The invalid file's root row has five fields.
 
-## Decided by the user
+## Decided
 
 - Support Centrifuge's report, not Kraken 1 as such (2026-11-30).
 

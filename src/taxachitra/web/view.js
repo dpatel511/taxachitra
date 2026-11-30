@@ -4,7 +4,8 @@
 var View = (function () {
   "use strict";
 
-  var UNITS = { kraken2: "fragments", bracken: "count (Bracken estimate)", metaphlan: "relative abundance (%)" };
+  var UNITS = { kraken2: "fragments", bracken: "count (Bracken estimate)", centrifuge: "reads (a mate pair counts once)",
+                metaphlan: "relative abundance (%)" };
   // Okabe-Ito colours (Okabe and Ito 2008, "Color Universal Design"), without black and
   // without vermillion, which is kept for the warning style.
   var PALETTE = ["#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#CC79A7"];
@@ -91,7 +92,8 @@ var View = (function () {
     tree.order.forEach(function (n) {
       var p = n.parent, id = mpa() ? n.key : n.taxid;
       phylum[n.line] = n.rank === phylumRank ? id : (p ? phylum[p.line] : null);
-      var rootish = n.rank === "U" || (!mpa() && n.rank.charAt(0) === "R");
+      // Root and the unranked rows above the first main rank: R and R1 in Kraken2, "-" in Centrifuge.
+      var rootish = n.rank === "U" || (!mpa() && (n.rank.charAt(0) === "R" || n.rank === "-"));
       top[n.line] = p && top[p.line] !== null ? top[p.line] : (rootish ? null : id);
       keys[n.line] = phylum[n.line] !== null ? phylum[n.line] : top[n.line];
     });

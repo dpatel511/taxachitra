@@ -117,7 +117,8 @@ var Export = (function () {
                               (f.placeholder ? "no row in this file" : "line " + f.fileLine) + ")"
                             : "all rows (top level)"));
     out.push(st.mainOnly ? "Main ranks only: " + plural(App.view(st.sampleIndex, true).hidden, "row", "rows") +
-                           " at numbered ranks hidden" : "All ranks shown");
+                           (App.data.format === "centrifuge" ? " with rank \"-\" hidden" : " at numbered ranks hidden")
+                         : "All ranks shown");
     var sel = svg.querySelector("g.selected[data-kind='taxon']");
     if (sel) {
       var n = tree.byLine[sel.getAttribute("data-line")];

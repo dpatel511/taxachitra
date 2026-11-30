@@ -23,7 +23,7 @@ _PLACEHOLDER = re.compile(r"\{\{(style|data|script)\}\}")
 
 
 UNITS = {"kraken2": "fragments", "bracken": "count (Bracken estimate)",
-         "metaphlan": "relative abundance (%)"}
+         "centrifuge": "reads (a mate pair counts once)", "metaphlan": "relative abundance (%)"}
 
 
 def build_data(samples: list[tuple[str, Union[Report, Profile]]], fmt: str) -> dict:

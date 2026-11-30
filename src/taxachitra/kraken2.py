@@ -20,6 +20,11 @@ Bracken's sample report some clade counts exceed direct + children
 (docs/research.md section 6). Pass ``bracken=True`` to report clade mismatches
 as warnings; the caller decides, the format is not guessed. Counts are never
 adjusted.
+
+Centrifuge's ``centrifuge-kreport`` (docs/centrifuge-design.md) writes the same six
+fields with Kraken 1's rank codes: U, D, K, P, C, O, F, G, S, and ``-`` for every
+other rank, root included. Pass ``centrifuge=True`` to accept exactly those codes;
+clade mismatches stay errors.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 RANK_RE = re.compile(r"^(U|R|D|K|P|C|O|F|G|S)([0-9]*)$")
+CENTRIFUGE_RANK_RE = re.compile(r"[UDKPCOFGS-]")  # fullmatch: one character
 PCT_TOLERANCE = 0.005 + 1e-9  # the report prints two decimals
 MAX_COUNT = 2**63 - 1  # no real read count is larger; also keeps float arithmetic safe
 # Numbers as Kraken2 and Bracken write them: ASCII digits, and for the percentage left padding
@@ -75,6 +81,7 @@ class Report:
     lines_rejected: int = 0
     sha256: str = ""  # of the file's bytes; set by read_report
     columns: Optional[int] = None  # 6, or 8 with minimizer columns; set by the first such row
+    centrifuge: bool = False  # rank codes and field count of centrifuge-kreport
 
     @property
     def total(self) -> int:
@@ -90,8 +97,8 @@ class Report:
         return not self.errors
 
 
-def parse_report(lines: Iterable[str], bracken: bool = False) -> Report:
-    rep = Report()
+def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool = False) -> Report:
+    rep = Report(centrifuge=centrifuge)
     stack: list[Node] = []
 
     for line_no, raw in enumerate(lines, start=1):
@@ -133,13 +140,13 @@ def parse_report(lines: Iterable[str], bracken: bool = False) -> Report:
     return rep
 
 
-def read_report(path: str, bracken: bool = False) -> Report:
+def read_report(path: str, bracken: bool = False, centrifuge: bool = False) -> Report:
     """Parse the file; ``sha256`` is the hash of the same bytes that were parsed."""
     with open(path, "rb") as fh:
         data = fh.read()
     # newline="" splits on \n, \r and \r\n only, unlike str.splitlines().
     text = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="surrogateescape", newline="")
-    rep = parse_report(text, bracken)
+    rep = parse_report(text, bracken, centrifuge)
     rep.sha256 = hashlib.sha256(data).hexdigest()
     return rep
 
@@ -150,8 +157,10 @@ def _problem(rep: Report, line_no, code, message, severity="error", delta=None) 
 
 def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optional[Node]:
     fields = line.split("\t")
-    if len(fields) not in (6, 8) or (rep.columns and len(fields) != rep.columns):
+    counts = (6,) if rep.centrifuge else (6, 8)
+    if len(fields) not in counts or (rep.columns and len(fields) != rep.columns):
         expected = (f"{rep.columns} tab-separated fields, as in the first row" if rep.columns
+                    else "6 tab-separated fields" if rep.centrifuge
                     else "6 tab-separated fields (8 with minimizer columns)")
         _problem(rep, line_no, "field_count", f"expected {expected}, found {len(fields)}")
         return None
@@ -175,8 +184,10 @@ def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optio
         _problem(rep, line_no, "bad_number", str(exc))
         return None
 
-    if not RANK_RE.match(rank):
-        _problem(rep, line_no, "unknown_rank", f"unrecognised rank code {rank!r}")
+    if not (CENTRIFUGE_RANK_RE.fullmatch(rank) if rep.centrifuge else RANK_RE.match(rank)):
+        hint = (" (the rank code of Centrifuge reports, --format centrifuge, and of Kraken 1 reports)"
+                if rank == "-" else "")
+        _problem(rep, line_no, "unknown_rank", f"unrecognised rank code {rank!r}{hint}")
         return None
 
     name = name_field.lstrip(" ")
@@ -215,9 +226,10 @@ def _reconcile(rep: Report, mismatch_severity: str) -> None:
                      f"{n.name!r} (taxid {n.taxid}): clade count {n.clade_count} != "
                      f"direct {n.direct_count} + children {child_sum} (delta {delta:+d})",
                      severity=mismatch_severity, delta=delta)
-        if n.depth == 0 and n.rank not in ("U", "R"):
+        root_rank = "-" if rep.centrifuge else "R"
+        if n.depth == 0 and n.rank not in ("U", root_rank):
             _problem(rep, n.line_no, "unexpected_top_level",
-                     f"top-level row {n.name!r} has rank {n.rank!r}, expected U or R",
+                     f"top-level row {n.name!r} has rank {n.rank!r}, expected U or {root_rank}",
                      severity="warning")
 
     total = rep.total

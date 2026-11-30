@@ -6,7 +6,7 @@ Early and unreleased (version 0.0.0): not on PyPI or Bioconda. Licence: BSD 3-Cl
 
 ## What works
 
-Two commands, for Kraken2 reports (six columns, from `--report`; or eight, from `--report-minimizer-data`, whose two minimizer columns are checked to be whole numbers but not shown), Kraken-style reports written by Bracken, and MetaPhlAn profiles (relative abundance; see [MetaPhlAn profiles](#metaphlan-profiles)).
+Two commands, for Kraken2 reports (six columns, from `--report`; or eight, from `--report-minimizer-data`, whose two minimizer columns are checked to be whole numbers but not shown), Kraken-style reports written by Bracken and by Centrifuge's `centrifuge-kreport`, and MetaPhlAn profiles (relative abundance; see [MetaPhlAn profiles](#metaphlan-profiles)).
 
 `check`, for every report:
 
@@ -47,8 +47,8 @@ tests/data/synthetic_basic.kreport: ok; lines total=10 used=10 blank=0 rejected=
 ## Options
 
 ```
-taxachitra check --format {kraken2,bracken,metaphlan} [--json PATH|-] [--quiet] FILE...
-taxachitra chart --format {kraken2,bracken,metaphlan} -o PATH|- [--names A,B,...] [--json PATH|-] [--quiet] FILE...
+taxachitra check --format {kraken2,bracken,centrifuge,metaphlan} [--json PATH|-] [--quiet] FILE...
+taxachitra chart --format {kraken2,bracken,centrifuge,metaphlan} -o PATH|- [--names A,B,...] [--json PATH|-] [--quiet] FILE...
 ```
 
 | Option | Meaning |
@@ -72,6 +72,10 @@ The same inputs, names and version give a byte-identical HTML file; it holds no 
 
 A report written by Bracken need not add up: in the sample report shipped with Bracken, some clade counts are larger than direct plus children. With `--format bracken` such a mismatch is a warning that states the difference, and `chart` draws it (below). With `--format kraken2` it is an error. The format is never guessed.
 
+### Centrifuge reports
+
+`--format centrifuge` reads the Kraken-style report written by Centrifuge's `centrifuge-kreport` ([docs/centrifuge-design.md](docs/centrifuge-design.md)). It has the same six columns as a Kraken2 report, but its rank codes are those of Kraken 1: `U`, `D`, `K`, `P`, `C`, `O`, `F`, `G`, `S`, and `-` for every other rank, root included. Counts are reads; a mate pair is one Centrifuge record, so it counts once. Every row must add up, as for Kraken2: `centrifuge-kreport` guarantees this by default, but with `--no-lca` it splits a read between its matches and prints the parts truncated to whole numbers, so such a report is usually refused. `R` and numbered rank codes are refused under `centrifuge`, and `-` is refused under `kraken2` and `bracken`, with a message naming `--format centrifuge`. The "main ranks only" switch hides `-` rows below the top level.
+
 ### MetaPhlAn profiles
 
 `--format metaphlan` reads MetaPhlAn's default table (`#clade_name`, `NCBI_tax_id`, `relative_abundance`, optionally `additional_species`). Its values are relative abundances (%), not counts, and a parent row already includes the rows beneath it. Values are kept exactly as written: nothing is rounded, summed into a row or renormalised.
@@ -88,7 +92,7 @@ Refused: MetaPhlAn's read-statistics table (`estimated_number_of_reads_from_the_
 
 One HTML file with every report row embedded and no external reference; a content security policy forbids network loading. It shows:
 
-- a header per sample: total with its unit (Kraken2: fragments; Bracken: count, Bracken estimate), unclassified count and percentage, the check result with its warnings, the file's SHA-256 and the tool version;
+- a header per sample: total with its unit (Kraken2: fragments; Bracken: count, Bracken estimate; Centrifuge: reads, a mate pair counting once), unclassified count and percentage, the check result with its warnings, the file's SHA-256 and the tool version;
 - an icicle chart, all ranks shown, six columns by default; click or Enter zooms, a breadcrumb returns, arrow keys move between boxes. Direct counts, boxes too thin to draw (merged as "k smaller taxa") and, for Bracken, "unaccounted" counts and "children exceed this clade" marks (worded "direct + children exceed" when the row's direct count is part of the excess) are drawn and labelled where they fit;
 - a "main ranks only" switch that states how many rows it hides and shows their counts in the nearest shown ancestor;
 - details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings;
@@ -112,7 +116,7 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 - Tested on four real MetaPhlAn profiles (databases `mpa_v31_CHOCOPhlAn_201901` and `mpa_vOct22_CHOCOPhlAnSGB_202212`; [docs/research.md](docs/research.md), section 11). Not checked: output of other MetaPhlAn 4 releases, values written in exponent form or with 6 or 7 decimal places, the `UNCLASSIFIED` row in a real file.
 - Compared with Krona on the four MetaPhlAn profiles ([docs/research.md](docs/research.md), section 11): with MetaPhlAn's own converter, Krona's chart puts each species at the top level under its taxid, and leaves out the unclassified row, the `t__` rows and groups with no species beneath them. On these small files Krona's path wrote and opened faster; taxachitra's files were smaller.
 - Only headless Chromium has been tested.
-- The largest inputs tested are those under [Measurements](#measurements): 1 sample of 100,000 rows and 50 samples of 5,000 rows, synthetic. Real reports tested: Bracken's sample report and two Kraken2 v2.0.8_beta reports ([docs/research.md](docs/research.md), section 11).
+- The largest inputs tested are those under [Measurements](#measurements): 1 sample of 100,000 rows and 50 samples of 5,000 rows, synthetic. Real reports, all small, charted and compared row by row with the file: 9 Kraken2 reports, 3 Bracken reports and 6 Centrifuge-format reports; others were refused as expected ([docs/research.md](docs/research.md), section 11).
 
 ## Measurements
 
