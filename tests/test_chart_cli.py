@@ -35,6 +35,18 @@ def listing(d):
 
 # --- success ----------------------------------------------------------------
 
+def test_minimizer_report_is_charted_with_its_warning(tmp_path, capsys):
+    p = report(tmp_path, "mini", "100.00\t10\t10\t5\t4\tR\t1\troot\n")
+    out = tmp_path / "c.html"
+    assert chart("-o", str(out), p) == 0
+    err = capsys.readouterr().err
+    assert f"{p}: warning minimizer_columns: " in err
+    assert f"{p}: ok; lines total=1 used=1 blank=0 rejected=0; total=10" in err
+    [s] = embedded(out.read_text(encoding="utf-8"))["samples"]
+    assert s["nodes"] == [[1, "root", "R", None, 10, 10, 1]]
+    assert [(w["line"], w["code"]) for w in s["warnings"]] == [(None, "minimizer_columns")]
+
+
 def test_success_writes_html_and_nothing_on_stdout(tmp_path, capsys):
     p = report(tmp_path, "good", GOOD)
     out = tmp_path / "c.html"

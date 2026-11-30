@@ -51,6 +51,7 @@ taxachitra check -h
 - Added after review, 2026-11-27: `PATH` must be a regular file or not exist. A directory, device, FIFO or symbolic link is a usage error, because renaming over it would destroy it (as root, even `/dev/null`).
 - Added after review, 2026-11-27: a count above 2^63 - 1 rejects the row (`bad_number`).
 - Added 2026-11-30: counts and taxids are ASCII digits only; a percentage is ASCII digits with optional spaces before it and an optional fraction. A sign, underscore, other space, `nan`, `inf`, exponent or a digit from another script rejects the row (`bad_number`). Before this, Python's `int()` and `float()` read `1_000` as 1000 and accepted `+5` and `nan`.
+- Added 2026-11-30: a report may have eight fields (`--report-minimizer-data`). The fourth and fifth, the minimizer counts, must be whole numbers and are not kept; one `minimizer_columns` warning for the whole file says so. Every row of a file must have the field count of its first row (`field_count`).
 - Options are validated before any file is read.
 
 ### Streams

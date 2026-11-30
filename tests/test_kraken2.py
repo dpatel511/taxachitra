@@ -258,10 +258,65 @@ def test_padded_and_plain_percentages_are_read(pct):
     assert rep.by_taxid[1].pct == float(pct)
 
 
-def test_minimizer_data_report_is_flagged_not_misread():
+# --report-minimizer-data adds two columns, fourth and fifth (Kraken2 manual, "Distinct minimizer
+# count information"); the species row is the manual's own example.
+SIX = [("54.00", 54, 54, "U", 0, "unclassified"),
+       ("46.00", 46, 0, "R", 1, "root"),
+       ("46.00", 46, 0, "D", 10239, "  Viruses"),
+       ("46.00", 46, 46, "S2", 211044, "    Influenza A virus (A/Puerto Rico/8/1934(H1N1))")]
+MINIMIZERS = [(5, 0), (1990, 40), (1990, 40), (1688, 18)]
+
+
+def with_minimizers(rows=SIX, minimizers=MINIMIZERS):
+    return [r[:3] + m + r[3:] for r, m in zip(rows, minimizers)]
+
+
+def tree(rep):
+    return [(n.line_no, n.taxid, n.name, n.rank, n.depth, n.pct, n.clade_count, n.direct_count,
+             None if n.parent is None else n.parent.line_no) for n in rep.nodes]
+
+
+def test_minimizer_report_gives_the_same_tree_as_six_columns():
+    six = parse_report(tsv(*SIX).splitlines(True))
+    eight = parse_report(tsv(*with_minimizers()).splitlines(True))
+    assert tree(eight) == tree(six)
+    assert (eight.total, eight.lines_used, eight.lines_rejected) == (six.total, 4, 0)
+    assert six.problems == [] and codes(eight) == []
+
+
+def test_minimizer_columns_are_named_as_not_shown():
     rep = parse_report(tsv(("100.00", 10, 10, 5, 4, "R", 1, "root")).splitlines(True))
-    assert codes(rep).count("field_count") == 1
-    assert "minimizer" in rep.problems[0].message
+    assert rep.ok and rep.lines_used == 1
+    [w] = [p for p in rep.problems if p.code == "minimizer_columns"]
+    assert (w.severity, w.line_no) == ("warning", None)
+    assert "--report-minimizer-data" in w.message and "not shown" in w.message
+    assert codes(parse_report(tsv(("100.00", 10, 10, "R", 1, "root")).splitlines(True)), "warning") == []
+
+
+@pytest.mark.parametrize("column, value", [(3, "+5"), (3, "5.0"), (3, ""), (4, "1_0"), (4, "٤"), (4, "-4")])
+def test_minimizer_counts_must_be_whole_numbers(column, value):
+    row = ["100.00", "10", "10", "5", "4", "R", "1", "root"]
+    row[column] = value
+    rep = parse_report(["\t".join(row) + "\n"])
+    assert codes(rep) == ["bad_number", "empty_report"]
+    assert repr(value) in rep.problems[0].message
+
+
+def test_a_file_keeps_one_field_count():
+    rows = with_minimizers()
+    mixed = parse_report(tsv(rows[0], SIX[1]).splitlines(True))
+    assert codes(mixed) == ["field_count"] and (mixed.lines_used, mixed.lines_rejected) == (1, 1)
+    assert "expected 8 tab-separated fields" in mixed.problems[0].message
+    mixed = parse_report(tsv(SIX[0], rows[1]).splitlines(True))
+    assert codes(mixed) == ["field_count"]
+    assert "expected 6 tab-separated fields" in mixed.problems[0].message
+
+
+@pytest.mark.parametrize("count", [5, 7, 9])
+def test_other_field_counts_are_rejected(count):
+    rep = parse_report(["\t".join(["1"] * (count - 1) + ["x"]) + "\n"])
+    assert codes(rep) == ["empty_report", "field_count"]
+    assert f"found {count}" in rep.problems[0].message
 
 
 def test_duplicate_taxid_is_an_error():

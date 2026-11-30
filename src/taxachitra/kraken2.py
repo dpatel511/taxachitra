@@ -5,8 +5,12 @@ fields: percentage of fragments in the clade, clade fragments, fragments
 assigned directly, rank code, NCBI taxid, name indented by two spaces per
 level. The hierarchy is only the indentation.
 
-Not supported (reported as a problem, never guessed): reports written with
-``--report-minimizer-data`` (eight fields) and ``--use-mpa-style``.
+Reports written with ``--report-minimizer-data`` have eight fields: the minimizer count and
+the estimated distinct minimizer count come fourth and fifth (Kraken2 manual, "Distinct
+minimizer count information"). They are checked to be whole numbers but not kept; a warning
+says so. Every row of a file must have the field count of its first row.
+
+Not supported (reported as a problem, never guessed): ``--use-mpa-style`` reports.
 
 Nothing here raises on bad data. Every input line is counted as used, skipped
 or rejected, and every inconsistency is returned as a Problem.
@@ -70,6 +74,7 @@ class Report:
     lines_skipped: int = 0  # blank lines only
     lines_rejected: int = 0
     sha256: str = ""  # of the file's bytes; set by read_report
+    columns: Optional[int] = None  # 6, or 8 with minimizer columns; set by the first such row
 
     @property
     def total(self) -> int:
@@ -120,6 +125,10 @@ def parse_report(lines: Iterable[str], bracken: bool = False) -> Report:
 
     if not rep.nodes:
         _problem(rep, None, "empty_report", "no data rows")
+    if rep.columns == 8:
+        _problem(rep, None, "minimizer_columns",
+                 "the report has Kraken2's two minimizer columns (--report-minimizer-data); "
+                 "they were checked to be whole numbers but are not shown", "warning")
     _reconcile(rep, "warning" if bracken else "error")
     return rep
 
@@ -141,14 +150,19 @@ def _problem(rep: Report, line_no, code, message, severity="error", delta=None) 
 
 def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optional[Node]:
     fields = line.split("\t")
-    if len(fields) != 6:
-        _problem(rep, line_no, "field_count",
-                 f"expected 6 tab-separated fields, found {len(fields)}"
-                 + (" (minimizer-data report is not supported)" if len(fields) == 8 else ""))
+    if len(fields) not in (6, 8) or (rep.columns and len(fields) != rep.columns):
+        expected = (f"{rep.columns} tab-separated fields, as in the first row" if rep.columns
+                    else "6 tab-separated fields (8 with minimizer columns)")
+        _problem(rep, line_no, "field_count", f"expected {expected}, found {len(fields)}")
         return None
-    pct_s, clade_s, direct_s, rank, taxid_s, name_field = fields
+    rep.columns = len(fields)
+    minimizers = fields[3:5] if len(fields) == 8 else []
+    pct_s, clade_s, direct_s, rank, taxid_s, name_field = fields[:3] + fields[-3:]
 
     try:
+        for s in minimizers:
+            if not DIGITS_RE.fullmatch(s):
+                raise ValueError(f"minimizer count {s!r} is not a whole number")
         if not PCT_RE.fullmatch(pct_s):
             raise ValueError(f"percentage {pct_s!r} is not a decimal number")
         pct = float(pct_s)
