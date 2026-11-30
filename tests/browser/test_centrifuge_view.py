@@ -35,6 +35,17 @@ def test_root_and_unranked_rows_above_a_main_rank_are_not_coloured_as_taxa(open_
     assert hue(page, 2) == NEUTRAL and hue(page, 3) == NEUTRAL
     assert hue(page, 4) not in (NEUTRAL, UNCLASSIFIED) and hue(page, 18) not in (NEUTRAL, UNCLASSIFIED)
     assert hue(page, 4) != hue(page, 18)
+    # A "-" row below a main rank takes its ancestors' colour: Terrabacteria group (12) under Bacteria.
+    assert hue(page, 12) == hue(page, 4)
+
+
+def test_hidden_rows_add_their_direct_counts_to_the_shown_ancestor(open_chart):
+    page = open_chart({"b.centrifuge": BASIC}, fmt="centrifuge")
+    view = page.evaluate("""() => { var v = App.view(0, true);
+        return [10, 13].map(l => [l, v.byLine[l].hiddenDirect, v.byLine[l].size,
+                                  v.byLine[l].parent ? v.byLine[l].parent.line : null]); }""")
+    # E. coli (10) holds K-12's 50 direct reads; Bacillota (13) attaches to Bacteria (4).
+    assert view == [[10, 50, 500, 9], [13, 0, 95, 4]]
 
 
 def test_main_ranks_hides_unranked_rows_below_the_top(open_chart):

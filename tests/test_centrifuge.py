@@ -46,6 +46,13 @@ def test_ranks_centrifuge_never_writes_are_rejected(rank):
     assert rep.lines_rejected == 1
 
 
+@pytest.mark.parametrize("rank, named", [("R", True), ("R1", True), ("G1", True), ("X", False), ("--", False)])
+def test_kraken2_rank_code_under_centrifuge_names_the_kraken2_format(rank, named):
+    rep = parse_report(tsv(("100.00", 10, 10, rank, 1, "root")).splitlines(True), centrifuge=True)
+    [p] = [p for p in rep.problems if p.code == "unknown_rank"]
+    assert ("--format kraken2" in p.message) == named
+
+
 @pytest.mark.parametrize("bracken", [False, True])
 def test_dash_under_kraken2_or_bracken_names_the_centrifuge_format(bracken):
     rep = parse_report(tsv(("100.00", 10, 10, "-", 1, "root")).splitlines(True), bracken=bracken)
@@ -54,10 +61,13 @@ def test_dash_under_kraken2_or_bracken_names_the_centrifuge_format(bracken):
     assert "--format centrifuge" in p.message and "Kraken 1" in p.message
 
 
-def test_unexpected_top_level_row_is_a_warning():
-    rep = parse_report(tsv(("100.00", 10, 10, "D", 2, "Bacteria")).splitlines(True), centrifuge=True)
+# "-" is every unranked rank in Centrifuge, so only taxid 1 marks it as root; an excerpt that
+# starts below root is flagged.
+@pytest.mark.parametrize("rank, taxid, name", [("D", 2, "Bacteria"), ("-", 131567, "cellular organisms")])
+def test_unexpected_top_level_row_is_a_warning(rank, taxid, name):
+    rep = parse_report(tsv(("100.00", 10, 10, rank, taxid, name)).splitlines(True), centrifuge=True)
     assert rep.ok and codes(rep, "warning") == ["unexpected_top_level"]
-    assert "expected U or -" in rep.problems[0].message
+    assert "expected U, or - with taxid 1 (root)" in rep.problems[0].message
 
 
 def test_mismatch_is_an_error():

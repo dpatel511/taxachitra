@@ -56,3 +56,5 @@ In all six valid files: only the codes U, D, K, P, C, O, F, G, S and `-`; the to
 - Kraken 1 reports: read only through the four MultiQC files, whose tool is not recorded.
 - Centrifuge's own `centrifuge_report.tsv` summary and its per-read output: different formats, not proposed.
 - Centrifuger, a separate tool: not read.
+- `centrifuge-kreport` maps only the rank name `superkingdom` to `D`; a taxonomy that names that rank `domain` would give `-` there, and the main-ranks switch would then hide those rows. Whether current Centrifuge indexes use `domain` has not been checked; both real taxpasta files have `D` rows.
+- A mismatch is an error, so `chart` never draws the "unaccounted" or "children exceed" marks for Centrifuge.

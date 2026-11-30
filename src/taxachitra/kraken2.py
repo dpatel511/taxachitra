@@ -186,7 +186,7 @@ def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optio
 
     if not (CENTRIFUGE_RANK_RE.fullmatch(rank) if rep.centrifuge else RANK_RE.match(rank)):
         hint = (" (the rank code of Centrifuge reports, --format centrifuge, and of Kraken 1 reports)"
-                if rank == "-" else "")
+                if rank == "-" else " (a Kraken2 rank code, --format kraken2)" if RANK_RE.match(rank) else "")
         _problem(rep, line_no, "unknown_rank", f"unrecognised rank code {rank!r}{hint}")
         return None
 
@@ -226,10 +226,13 @@ def _reconcile(rep: Report, mismatch_severity: str) -> None:
                      f"{n.name!r} (taxid {n.taxid}): clade count {n.clade_count} != "
                      f"direct {n.direct_count} + children {child_sum} (delta {delta:+d})",
                      severity=mismatch_severity, delta=delta)
-        root_rank = "-" if rep.centrifuge else "R"
-        if n.depth == 0 and n.rank not in ("U", root_rank):
+        # In Centrifuge "-" is every unranked rank, so only taxid 1 marks root.
+        is_root = (n.rank == "-" and n.taxid == 1) if rep.centrifuge else n.rank == "R"
+        if n.depth == 0 and n.rank != "U" and not is_root:
+            expected = "U, or - with taxid 1 (root)" if rep.centrifuge else "U or R"
             _problem(rep, n.line_no, "unexpected_top_level",
-                     f"top-level row {n.name!r} has rank {n.rank!r}, expected U or {root_rank}",
+                     f"top-level row {n.name!r}{f' (taxid {n.taxid})' if rep.centrifuge else ''} "
+                     f"has rank {n.rank!r}, expected {expected}",
                      severity="warning")
 
     total = rep.total
