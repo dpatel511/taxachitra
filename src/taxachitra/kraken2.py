@@ -29,6 +29,11 @@ from typing import Iterable, Optional
 RANK_RE = re.compile(r"^(U|R|D|K|P|C|O|F|G|S)([0-9]*)$")
 PCT_TOLERANCE = 0.005 + 1e-9  # the report prints two decimals
 MAX_COUNT = 2**63 - 1  # no real read count is larger; also keeps float arithmetic safe
+# Numbers as Kraken2 and Bracken write them: ASCII digits, and for the percentage left padding
+# and an optional fraction. int() and float() alone would also take signs, underscores,
+# surrounding spaces, nan, inf, exponents and digits of other scripts.
+DIGITS_RE = re.compile(r"[0-9]+")
+PCT_RE = re.compile(r" *[0-9]+(\.[0-9]+)?")
 
 
 @dataclass
@@ -144,15 +149,16 @@ def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optio
     pct_s, clade_s, direct_s, rank, taxid_s, name_field = fields
 
     try:
+        if not PCT_RE.fullmatch(pct_s):
+            raise ValueError(f"percentage {pct_s!r} is not a decimal number")
         pct = float(pct_s)
-        clade = _count(clade_s)
-        direct = _count(direct_s)
+        clade = _count(clade_s, "clade count")
+        direct = _count(direct_s, "direct count")
+        if not DIGITS_RE.fullmatch(taxid_s):
+            raise ValueError(f"taxid {taxid_s!r} is not a whole number")
         taxid = int(taxid_s)
     except ValueError as exc:
         _problem(rep, line_no, "bad_number", str(exc))
-        return None
-    if taxid < 0:
-        _problem(rep, line_no, "bad_number", f"negative taxid {taxid}")
         return None
 
     if not RANK_RE.match(rank):
@@ -177,10 +183,10 @@ def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optio
     return Node(line_no, taxid, name, rank, depth, pct, clade, direct, parent)
 
 
-def _count(s: str) -> int:
+def _count(s: str, what: str) -> int:
+    if not DIGITS_RE.fullmatch(s):
+        raise ValueError(f"{what} {s!r} is not a whole number")
     n = int(s)
-    if n < 0:
-        raise ValueError(f"negative count {n}")
     if n > MAX_COUNT:
         raise ValueError("count is larger than a signed 64-bit integer")
     return n

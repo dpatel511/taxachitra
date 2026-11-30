@@ -11,6 +11,7 @@ Two commands, for Kraken2 reports (six columns, from `--report`), Kraken-style r
 `check`, for every report:
 
 - counts each line as used, blank or rejected, and says why a line was rejected;
+- reads numbers only as Kraken2 and Bracken write them: a count, taxid or percentage in any other form (`+5`, `1_000`, `nan`) rejects its row instead of being converted;
 - builds the taxonomy tree from the indentation, keyed by taxid;
 - verifies that each clade count equals its direct count plus its children's clade counts;
 - warns when a percentage disagrees with its counts.

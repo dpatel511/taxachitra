@@ -50,6 +50,7 @@ taxachitra check -h
 - `--json PATH` writes the summary to a file; `--json -` writes it to stdout. A file is written to a temporary file in the same directory and renamed, so it is complete or absent. An existing output file is replaced. If `PATH` is one of the inputs, that is a usage error and nothing is read or written.
 - Added after review, 2026-11-27: `PATH` must be a regular file or not exist. A directory, device, FIFO or symbolic link is a usage error, because renaming over it would destroy it (as root, even `/dev/null`).
 - Added after review, 2026-11-27: a count above 2^63 - 1 rejects the row (`bad_number`).
+- Added 2026-11-30: counts and taxids are ASCII digits only; a percentage is ASCII digits with optional spaces before it and an optional fraction. A sign, underscore, other space, `nan`, `inf`, exponent or a digit from another script rejects the row (`bad_number`). Before this, Python's `int()` and `float()` read `1_000` as 1000 and accepted `+5` and `nan`.
 - Options are validated before any file is read.
 
 ### Streams
