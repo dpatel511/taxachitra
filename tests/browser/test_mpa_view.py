@@ -72,8 +72,8 @@ def test_unit_everywhere_and_no_count_wording(basic):
 
 
 def test_labels_show_values_as_written(basic):
-    assert "60.00001" in box(basic, 8).locator("text").all_text_contents()
-    assert "60.0" in box(basic, 10).locator("text").all_text_contents()
+    assert "60.00001%" in box(basic, 8).locator("text").all_text_contents()
+    assert "60.0%" in box(basic, 10).locator("text").all_text_contents()
     assert box(basic, 10).get_attribute("data-value") == "6000000"
 
 

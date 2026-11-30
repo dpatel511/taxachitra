@@ -87,7 +87,7 @@ Search, "main ranks only" switch, number of visible columns, export, reset.
 - Child order: clade count, largest first, then taxid.
 - Six columns by default. A node with descendants beyond the last column shows that there are more.
 - Click, or Enter on a focused box, zooms to that node. A breadcrumb returns. Arrow keys move between boxes.
-- The part of a node not covered by children is its **direct** count, drawn as a distinct area and labelled where it fits.
+- The part of a node not covered by children is its **direct** count, drawn as a distinct area and labelled where it fits. Added 2026-11-30: a row with nothing beneath it whose direct count equals its clade count gets no separate direct area, which would repeat its own box; MetaPhlAn box labels end with "%".
 - Added 2026-11-30: at the top level, a row drawn under 14 px (one label line), such as root beside a 99% unclassified row, is named above the chart with its count and a button that zooms to it; the figure caption names it too. The chart stays to scale.
 - Boxes too thin to draw (under 2 px) are merged into one block per parent, "k smaller taxa: n", which zooms to the parent. They remain in the table.
 - **Report does not add up (Bracken):** a clade count above direct plus children is drawn as a separate "unaccounted: n" area in a warning style. If children exceed the parent, the parent is marked "children exceed this clade by n". Each box's drawn size is the larger of its clade count and its direct count plus its children's drawn sizes, applied up the tree, so that nothing overlaps. Every label and percentage keeps the report's numbers, so a share of parent can exceed 100%.

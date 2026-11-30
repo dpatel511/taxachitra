@@ -222,7 +222,7 @@ var View = (function () {
     if (n.status === "rounding") t.push("differs from the rows beneath it by rounding only (" + amount(n.checkDelta) + ")");
     v.warnings.forEach(function (w) { t.push("warning, " + whereText(w)); });
     if (b.more) t.push("more levels beyond the last column: zoom in, or add columns, to see them");
-    return [mark + v.name, t.join("\n"), n.text];
+    return [mark + v.name, t.join("\n"), n.text + "%"];
   }
 
   function isWarn(b, v) {
