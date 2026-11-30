@@ -202,8 +202,14 @@ var Model = (function () {
                      x: x, y: y, w: colW, h: sh, over: small.over, overDirect: small.overDirect, more: false });
         y += sh;
       }
+      // A row with nothing beneath it whose direct count is its whole clade count would get a box
+      // identical to its own; it is drawn once. (A Bracken row whose direct count differs from its
+      // clade count keeps the box: it shows why the row is drawn at its size.)
+      var onlyDirect = v.children.length === 0 && !(v.hiddenDirect > 0) && !(v.unaccounted > 0) &&
+                       !(v.hiddenUnaccounted > 0) && v.direct === v.clade;
       for (var k = 0; k < REMAINDERS.length; k++) {
         var value = v[REMAINDERS[k][0]];
+        if (onlyDirect && REMAINDERS[k][0] === "direct") continue;
         if (value > 0) {
           boxes.push({ line: v.line, kind: REMAINDERS[k][1], value: value,
                        x: x, y: y, w: colW, h: value * scale, over: 0, more: false });

@@ -131,21 +131,19 @@ def test_sizes_and_box_heights_on_the_synthetic_file(basic):
     n = nodes(basic)
     assert {line: v["size"] for line, v in n.items()} == {
         1: 200, 2: 800, 3: 790, 4: 600, 5: 400, 6: 400, 7: 300, 8: 100, 9: 150, 10: 190}
-    # [line, kind, x, y, h, value, over, more]; height 1000 px for 1000 fragments.
+    # [line, kind, x, y, h, value, over, more]; height 1000 px for 1000 fragments. Rows with nothing
+    # beneath them (1, 9, 10) have no separate direct box.
     assert rounded(boxes(basic)) == rounded([
         [2, "taxon", 0, 0, 800, 800, 0, False],
         [1, "taxon", 0, 800, 200, 200, 0, False],
         [3, "taxon", 100, 0, 790, 790, 0, False],
         [2, "direct", 100, 790, 10, 10, 0, False],
-        [1, "direct", 100, 800, 200, 200, 0, False],
         [4, "taxon", 200, 0, 600, 600, 0, False],
         [10, "taxon", 200, 600, 190, 190, 0, False],
         [5, "taxon", 300, 0, 400, 400, 0, False],
         [9, "taxon", 300, 400, 150, 150, 0, False],
         [4, "direct", 300, 550, 50, 50, 0, False],
-        [10, "direct", 300, 600, 190, 190, 0, False],
         [6, "taxon", 400, 0, 400, 400, 0, False],
-        [9, "direct", 400, 400, 150, 150, 0, False],
         [7, "taxon", 500, 0, 300, 300, 0, True],
         [6, "direct", 500, 300, 100, 100, 0, False],
     ])
@@ -171,7 +169,6 @@ def test_focus_shows_the_node_and_its_descendants(basic):
         [9, "taxon", 100, 400, 150, 150, 0, False],
         [4, "direct", 100, 550, 50, 50, 0, False],
         [6, "taxon", 200, 0, 400, 400, 0, True],
-        [9, "direct", 200, 400, 150, 150, 0, False],
     ])
     assert problems(basic, focus=4, columns=3, width=300, height=600) == []
 
@@ -231,7 +228,6 @@ def test_bracken_positive_delta_gives_an_unaccounted_box(open_chart):
         [1, "taxon", 0, 0, 100, 100, 0, False],
         [2, "taxon", 100, 0, 97, 97, 0, False],
         [1, "unaccounted", 100, 97, 3, 3, 0, False],
-        [2, "direct", 200, 0, 97, 97, 0, False],
     ])
     assert problems(page, height=100) == []
 
@@ -244,7 +240,6 @@ def test_children_exceeding_the_parent_set_its_size(open_chart):
     assert rounded(boxes(page, height=1200)) == rounded([
         [1, "taxon", 0, 0, 1200, 10, 2, False],
         [2, "taxon", 100, 0, 1200, 12, 0, False],
-        [2, "direct", 200, 0, 1200, 12, 0, False],
     ])
     assert problems(page, height=1200) == []
 
@@ -372,4 +367,4 @@ def test_deep_chain_does_not_recurse(basic):
                      Model.layout(v, n - 1, {columns: 6, width: 600, height: 600, minPx: 2}).boxes.length);
         });
         return out;
-    }""") == [1, 0, 3, 1, 50000, 2]
+    }""") == [1, 0, 2, 1, 50000, 2]  # the leaf (row n) has no separate direct box
