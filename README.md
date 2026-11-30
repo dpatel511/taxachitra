@@ -98,7 +98,7 @@ One HTML file with every report row embedded and no external reference; a conten
 - details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings;
 - a table of every row of the current sample, sortable and searchable (part of a name, ignoring case, or an exact taxid); search also marks matches in the chart;
 - with more than one sample, a cross-sample table: one row per taxid, clade count and percentage per sample, direct counts on request. A taxid missing from a report is "not listed", never 0; a taxid whose name, rank or lineage differs between samples is flagged with each variant shown;
-- export: SVG and PNG of the chart with a caption, TSV of the current sample and of the cross-sample table (`NA` where a taxid is not listed).
+- export: SVG and PNG of the chart with a caption, TSV of the current sample and of the cross-sample table (`NA` where a taxid is not listed). Every TSV ends with a `unit` column holding the unit shown in the page header (for example `fragments`), the same on every row.
 
 Percentages are computed from the counts (clade count over the sum of the top-level rows), not copied from the report's rounded column.
 
@@ -108,7 +108,7 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 - Samples are joined by taxid. Reports made with different databases or taxonomies may use the same taxid for different taxa.
 - In the cross-sample table, a renamed ancestor flags every descendant, because a lineage is compared by its ancestors' names.
 - The colour of a taxon follows its phylum in that sample's own report, so it can differ between samples; six colours are shared among all phyla, so two phyla can have the same colour.
-- Neither TSV states the unit of its counts. The Bracken unit, shown as "count (Bracken estimate)", has not been verified.
+- The Bracken unit, shown as "count (Bracken estimate)" in the page and the TSVs, has not been verified.
 - Taxon names in both TSVs, and sample names in the cross-sample TSV's head, are written unquoted and unchanged, except that a tab, carriage return or line feed becomes a space, and that in the cross-sample TSV the differing names of a flagged taxid are joined with "; ". Read the files with quoting turned off (pandas `quoting=3`, R `quote=""`). A spreadsheet program may run a name that starts with `=`, `+`, `-` or `@` as a formula.
 - Label widths are measured in the page's font. A name that does not fit a box is shortened with "…"; a line with a number (a count and percentage, a remainder or merged-block label, a mismatch) is shown whole or left out. The full number of any box is in its tooltip; a row's counts are also in the details and the table; the sums of merged blocks are only in the tooltip.
 - The exported SVG fixes the length of each text line. A viewer that ignores that length and uses a wider font may clip the text, including a count, with no mark that it was cut.

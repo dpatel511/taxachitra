@@ -398,7 +398,7 @@ def test_a_failed_svg_export_is_stated(open_chart):
 
 # ---- TSV ------------------------------------------------------------------
 
-HEADER = "taxid\tname\trank\tclade\tdirect\tpercent_of_total\tline"
+HEADER = "taxid\tname\trank\tclade\tdirect\tpercent_of_total\tline\tunit"
 # Every row of BASIC in report order; percentages of 1,000 by hand.
 BASIC_ROWS = [
     "0\tunclassified\tU\t200\t200\t20.000000\t1",
@@ -412,6 +412,7 @@ BASIC_ROWS = [
     "1239\tBacillota\tP\t150\t150\t15.000000\t9",
     "2759\tEukaryota\tD\t190\t190\t19.000000\t10",
 ]
+BASIC_ROWS = [r + "\tfragments" for r in BASIC_ROWS]
 
 
 def test_tsv_lists_every_report_row_whatever_the_page_shows(open_chart):
@@ -428,7 +429,7 @@ def test_tsv_lists_every_report_row_whatever_the_page_shows(open_chart):
 def test_tsv_of_a_zero_total_says_na(open_chart):
     page = open_chart({"z.kreport": ZERO})
     tsv = page.evaluate("Export.sampleTsv()")
-    assert tsv == HEADER + "\n0\tunclassified\tU\t0\t0\tNA\t1\n1\troot\tR\t0\t0\tNA\t2\n"
+    assert tsv == HEADER + "\n0\tunclassified\tU\t0\t0\tNA\t1\tfragments\n1\troot\tR\t0\t0\tNA\t2\tfragments\n"
 
 
 def test_tsv_of_a_bracken_report_keeps_its_numbers_and_small_percentages(open_chart):
@@ -437,16 +438,16 @@ def test_tsv_of_a_bracken_report_keeps_its_numbers_and_small_percentages(open_ch
              "0.00\t1\t1\tS\t20\t  one\n")
     page = open_chart({"s.bracken": small}, fmt="bracken")
     assert page.evaluate("Export.sampleTsv()").split("\n")[1:4] == [
-        "1\troot\tR\t3000000\t0\t100.000000\t1",
-        "10\tbig\tS\t2999999\t2999999\t99.999967\t2",
-        "20\tone\tS\t1\t1\t0.000033\t3",
+        "1\troot\tR\t3000000\t0\t100.000000\t1\tcount (Bracken estimate)",
+        "10\tbig\tS\t2999999\t2999999\t99.999967\t2\tcount (Bracken estimate)",
+        "20\tone\tS\t1\t1\t0.000033\t3\tcount (Bracken estimate)",
     ]
 
 
 def test_tsv_names_are_written_as_they_are(open_chart):
     page = open_chart({"h.kreport": HOSTILE})
     row = page.evaluate("Export.sampleTsv()").split("\n")[2]
-    assert row == f"5\t{HOSTILE_NAME}\tS\t10\t10\t100.000000\t2"
+    assert row == f"5\t{HOSTILE_NAME}\tS\t10\t10\t100.000000\t2\tfragments"
     # A tab, carriage return or newline in a name would break the row; they become spaces.
     assert page.evaluate("Export.cell('a\\tb\\rc\\nd')") == "a b c d"
 

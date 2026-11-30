@@ -67,3 +67,10 @@ def test_exported_figure_states_unit_and_hidden_rows(open_chart):
     cap = joined(body)
     assert f"Total: 1,000 {UNIT}" in cap
     assert 'Main ranks only: 4 rows with rank "-" hidden' in cap
+
+
+def test_tsvs_state_the_unit(open_chart):
+    page = open_chart({"b.centrifuge": BASIC}, fmt="centrifuge")
+    lines = page.evaluate("Export.sampleTsv()").split("\n")
+    assert lines[0].endswith("\tline\tunit") and lines[2] == "1\troot\t-\t900\t10\t90.000000\t2\t" + UNIT
+    assert page.evaluate("Export.crossTsv()").split("\n")[2].endswith("\t" + UNIT)

@@ -97,18 +97,18 @@ def test_cross_search(two):
 
 def test_sample_tsv(basic):
     lines = basic.evaluate("Export.sampleTsv()").split("\n")
-    assert lines[0] == "clade_name\trank\ttaxid\trelative_abundance\tline"
-    assert "UNCLASSIFIED\tU\t\t10.0\t5" in lines
-    assert "k__Bacteria|p__Firmicutes|c__Bacilli\tc\t91061\t60.0\t10" in lines
+    assert lines[0] == "clade_name\trank\ttaxid\trelative_abundance\tline\tunit"
+    assert "UNCLASSIFIED\tU\t\t10.0\t5\trelative abundance (%)" in lines
+    assert "k__Bacteria|p__Firmicutes|c__Bacilli\tc\t91061\t60.0\t10\trelative abundance (%)" in lines
     assert len([l for l in lines if l]) == 9 and lines[-1] == ""
 
 
 def test_cross_tsv(two):
     lines = two.evaluate("Export.crossTsv()").split("\n")
-    assert lines[0] == "clade_name\trank\tflagged\tsyn_relative_abundance\tb_relative_abundance"
-    assert "k__Bacteria|p__Firmicutes\tp\tno\t60.00001\tNA" in lines
-    assert "k__Archaea|p__Euryarchaeota\tp\tno\tNA\t1.0" in lines
-    assert "k__Bacteria|p__Bacteroidetes\tp\tyes\t29.0\t40.0" in lines
+    assert lines[0] == "clade_name\trank\tflagged\tsyn_relative_abundance\tb_relative_abundance\tunit"
+    assert "k__Bacteria|p__Firmicutes\tp\tno\t60.00001\tNA\trelative abundance (%)" in lines
+    assert "k__Archaea|p__Euryarchaeota\tp\tno\tNA\t1.0\trelative abundance (%)" in lines
+    assert "k__Bacteria|p__Bacteroidetes\tp\tyes\t29.0\t40.0\trelative abundance (%)" in lines
 
 
 def test_svg_caption_has_the_unit(basic):
@@ -122,8 +122,8 @@ def test_hostile_names_exact_in_tsv(open_chart):
     text = ("#mpa_vTest\n#SampleID\th\n" + COLUMNS + "k__A\t1\t100.0\t\nk__A|p__B\t1|2\t100.0\t\n"
             f"k__A|p__B|{name}\t1|2|3\t100.0\t\n")
     page = open_chart({"h.metaphlan": text, "g.metaphlan": text}, fmt="metaphlan", names=["h", "g"])
-    assert f"k__A|p__B|{name}\tc\t3\t100.0\t6" in page.evaluate("Export.sampleTsv()").split("\n")
-    assert f"k__A|p__B|{name}\tc\tno\t100.0\t100.0" in page.evaluate("Export.crossTsv()").split("\n")
+    assert f"k__A|p__B|{name}\tc\t3\t100.0\t6\trelative abundance (%)" in page.evaluate("Export.sampleTsv()").split("\n")
+    assert f"k__A|p__B|{name}\tc\tno\t100.0\t100.0\trelative abundance (%)" in page.evaluate("Export.crossTsv()").split("\n")
 
 
 def test_search_status_ignores_placeholder_boxes(basic):
