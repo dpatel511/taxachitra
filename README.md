@@ -2,7 +2,7 @@
 
 Check taxonomic profiler reports against their own numbers, and draw them as one interactive HTML chart that opens without a network connection.
 
-Early and unreleased (version 0.0.0): not on PyPI or Bioconda. No licence has been chosen, so no permission to reuse the code is granted yet.
+Early and unreleased (version 0.0.0): not on PyPI or Bioconda. Licence: BSD 3-Clause ([LICENSE](LICENSE)).
 
 ## What works
 

@@ -95,7 +95,7 @@ Seen only as search results (not opened): a Biostars thread on Kraken2 output wi
 1. **Name.** Decided 2026-11-27: taxachitra. "Krona 2" was avoided because it would imply an official successor and collides with Krona's own "2.0" XML spec.
 2. **Language and renderer.** Decided 2026-11-25: Python and a new renderer, built as the `chart` command (2026-11-28, unreleased).
 3. **Scope:** whether GTDB-Tk genome tables count as input is open. A non-radial comparison view was agreed on 2026-11-27 as the cross-sample table (reported counts and percentages side by side, no differences or normalisation) and built on 2026-11-28 (chart-design.md); a difference view stays a non-goal.
-4. **Licence** is open. CLI: `check` and `chart` are designed and built (cli-check-design.md, chart-design.md). Repository: `github.com/dpatel511/taxachitra` (public, 2026-11-27).
+4. **Licence:** BSD 3-Clause (chosen 2026-11-30). CLI: `check` and `chart` are designed and built (cli-check-design.md, chart-design.md). Repository: `github.com/dpatel511/taxachitra` (public, 2026-11-27).
 
 ## 11. Coverage limits
 - Most web pages were read through a tool that can return automated summaries; items known to be affected are marked partial.
