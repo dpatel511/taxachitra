@@ -133,10 +133,11 @@ var View = (function () {
       unc.removeAttribute("data-value");
     } else if (m) {
       var u0 = App.tree(state.sampleIndex).roots.filter(function (r) { return r.rank === "U"; })[0];
-      unc.textContent = u0.text + " " + unit();
+      unc.textContent = u0.text + "%";
       unc.setAttribute("data-value", String(s.unclassified));
     } else {
-      unc.textContent = num(s.unclassified) + " " + unit() + ", " + pct(s.unclassified, s.total) + " of total";
+      // The unit is stated once, after the total.
+      unc.textContent = num(s.unclassified) + ", " + pct(s.unclassified, s.total) + " of total";
       unc.setAttribute("data-value", String(s.unclassified));
     }
     var check = byId("check"), n = s.warnings.length, counted = [];
