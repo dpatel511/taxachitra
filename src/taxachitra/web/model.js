@@ -5,8 +5,9 @@
 var Model = (function () {
   "use strict";
 
-  function hasDigit(rank) {
-    return /[0-9]/.test(rank);
+  // Not a main rank: a numbered rank (Kraken2, "G1") or Centrifuge's "-" for every other rank.
+  function notMainRank(rank) {
+    return /[0-9]/.test(rank) || rank === "-";
   }
 
   // Larger first; a placeholder (no value) by its drawn size; then taxid, then key.
@@ -96,7 +97,7 @@ var Model = (function () {
     var hidden = 0;
     tree.order.forEach(function (n) {
       var up = n.parent ? shownOf[n.parent.line] : null;
-      if (mainOnly && up && hasDigit(n.rank)) {
+      if (mainOnly && up && notMainRank(n.rank)) {
         hidden++;
         shownOf[n.line] = up;
         up.hiddenDirect += n.direct;

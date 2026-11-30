@@ -20,7 +20,7 @@ from taxachitra.metaphlan import Profile, format_units, read_profile
 OK, INVALID, USAGE, RUNTIME = 0, 1, 2, 3
 EXIT_FOR_STATUS = {"ok": OK, "invalid": INVALID, "unreadable": RUNTIME}
 MAX_EXACT = 2**53 - 1  # the largest integer the page's JavaScript holds exactly
-FORMATS = ["kraken2", "bracken", "metaphlan"]
+FORMATS = ["kraken2", "bracken", "centrifuge", "metaphlan"]
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -202,7 +202,8 @@ def _check_file(path: str, fmt: str) -> tuple[dict, Optional[Union[Report, Profi
     """One entry of the JSON summary's "inputs" (diagnostics are printed from it too),
     and the report, or None if the file could not be read."""
     try:
-        rep = read_profile(path) if fmt == "metaphlan" else read_report(path, bracken=fmt == "bracken")
+        rep = (read_profile(path) if fmt == "metaphlan"
+               else read_report(path, bracken=fmt == "bracken", centrifuge=fmt == "centrifuge"))
     except OSError as exc:
         problem = {"line": None, "severity": "error", "code": "unreadable",
                    "delta": None, "message": str(exc)}
