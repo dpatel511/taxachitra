@@ -5,7 +5,9 @@
 var Export = (function () {
   "use strict";
 
-  var HEADER = "taxid\tname\trank\tclade\tdirect\tpercent_of_total\tline";
+  // Every TSV ends with a unit column, the same value on every row, so that its numbers are
+  // never read without their unit and column names stay the same in every format.
+  var HEADER = "taxid\tname\trank\tclade\tdirect\tpercent_of_total\tline\tunit";
   // Computed properties written into the figure, with the initial values left out.
   var PAINT = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity"];
   var FONT = ["font-size", "font-family", "font-weight", "paint-order"];
@@ -250,11 +252,12 @@ var Export = (function () {
 
   // Every report row of the current sample, in report order, whatever the page shows.
   function sampleTsv() {
-    var i = App.state().sampleIndex, s = App.data.samples[i], out = [HEADER];
+    var i = App.state().sampleIndex, s = App.data.samples[i], out = [HEADER], unit = View.units[App.data.format];
     if (App.data.format === "metaphlan") return mpaSampleTsv(i);
     App.tree(i).order.forEach(function (n) {
       var p = Model.percent(n.clade, s.total);
-      out.push([n.taxid, cell(n.name), cell(n.rank), n.clade, n.direct, p === null ? "NA" : p.toFixed(6), n.line].join("\t"));
+      out.push([n.taxid, cell(n.name), cell(n.rank), n.clade, n.direct, p === null ? "NA" : p.toFixed(6), n.line,
+                unit].join("\t"));
     });
     return out.join("\n") + "\n";
   }
@@ -264,11 +267,11 @@ var Export = (function () {
   // a sample does not list is NA there, never 0; its percentage is NA too when the total is 0.
   // MetaPhlAn: every file row in report order, values as written; placeholders are not rows.
   function mpaSampleTsv(i) {
-    var out = ["clade_name\trank\ttaxid\trelative_abundance\tline"];
+    var out = ["clade_name\trank\ttaxid\trelative_abundance\tline\tunit"], unit = View.units.metaphlan;
     App.tree(i).order.filter(function (n) { return !n.placeholder; })
       .sort(function (a, b) { return a.fileLine - b.fileLine; })
       .forEach(function (n) {
-        out.push([cell(n.key), cell(n.rank), n.taxid === null ? "" : n.taxid, n.text, n.fileLine].join("\t"));
+        out.push([cell(n.key), cell(n.rank), n.taxid === null ? "" : n.taxid, n.text, n.fileLine, unit].join("\t"));
       });
     return out.join("\n") + "\n";
   }
@@ -277,10 +280,12 @@ var Export = (function () {
   function mpaCrossTsv() {
     var head = ["clade_name", "rank", "flagged"], out = [];
     App.data.samples.forEach(function (s) { head.push(cell(s.name) + "_relative_abundance"); });
+    head.push("unit");
     out.push(head.join("\t"));
     App.cross().forEach(function (r) {
       var row = [cell(r.key), cell(Model.distinct(r, "rank").join("; ")), r.flagged ? "yes" : "no"];
       r.per.forEach(function (p) { row.push(!p || p.placeholder ? "NA" : p.text); });
+      row.push(View.units.metaphlan);
       out.push(row.join("\t"));
     });
     return out.join("\n") + "\n";
@@ -293,6 +298,7 @@ var Export = (function () {
       var n = cell(s.name);
       head.push(n + "_clade", n + "_direct", n + "_percent_of_total");
     });
+    head.push("unit");
     out.push(head.join("\t"));
     App.cross().forEach(function (r) {
       var row = [r.taxid, cell(Model.distinct(r, "name").join("; ")), cell(Model.distinct(r, "rank").join("; ")),
@@ -302,6 +308,7 @@ var Export = (function () {
         var pct = Model.percent(p.clade, samples[i].total);
         row.push(p.clade, p.direct, pct === null ? "NA" : pct.toFixed(6));
       });
+      row.push(View.units[App.data.format]);
       out.push(row.join("\t"));
     });
     return out.join("\n") + "\n";

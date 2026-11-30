@@ -111,7 +111,7 @@ A second tab. One row per taxid found in any sample; for each sample the clade c
 
 ### Export
 
-SVG and PNG of the chart as shown, each with a caption naming the sample, unit, total, focus and whether ranks are hidden. TSV of the current sample (all rows) and of the cross-sample table (all rows, whatever the search shows). In the cross-sample TSV a taxon not listed in a sample is `NA`, never 0.
+SVG and PNG of the chart as shown, each with a caption naming the sample, unit, total, focus and whether ranks are hidden. TSV of the current sample (all rows) and of the cross-sample table (all rows, whatever the search shows). In the cross-sample TSV a taxon not listed in a sample is `NA`, never 0. Added 2026-11-30: every TSV ends with a `unit` column, the page's unit on every row, so the column names are the same in every format.
 
 ## Units and percentages
 

@@ -25,7 +25,7 @@ S2 = ("100.00\t150\t0\tR\t1\troot\n"
 TWO = {"s1.kreport": S1, "s2.kreport": S2}
 UNION = [0, 1, 2, 562, 99, 1239]  # first listing: sample order, then report line
 HEADER = ("taxid\tname\trank\tflagged\ts1.kreport_clade\ts1.kreport_direct\ts1.kreport_percent_of_total"
-          "\ts2.kreport_clade\ts2.kreport_direct\ts2.kreport_percent_of_total")
+          "\ts2.kreport_clade\ts2.kreport_direct\ts2.kreport_percent_of_total\tunit")
 ROWS = [
     "0\tunclassified\tU\tno\t2\t2\t20.000000\tNA\tNA\tNA",
     "1\troot\tR\tno\t8\t0\t80.000000\t150\t0\t100.000000",
@@ -34,6 +34,7 @@ ROWS = [
     "99\tzero here\tS\tno\t0\t0\t0.000000\tNA\tNA\tNA",
     "1239\tBacillota\tP\tno\tNA\tNA\tNA\t50\t50\t33.333333",
 ]
+ROWS = [r + "\tfragments" for r in ROWS]
 ZERO = "0.00\t0\t0\tU\t0\tunclassified\n0.00\t0\t0\tR\t1\troot\n"
 T = 5000  # ms
 
@@ -324,7 +325,7 @@ def test_names_are_text(open_chart):
     assert page.evaluate("window.pwned") is None
     header = page.evaluate("Export.crossTsv()").split("\n")[0].split("\t")
     assert header[4:] == ["<b>one</b>_clade", "<b>one</b>_direct", "<b>one</b>_percent_of_total",
-                          "two tab_clade", "two tab_direct", "two tab_percent_of_total"]
+                          "two tab_clade", "two tab_direct", "two tab_percent_of_total", "unit"]
 
 
 def test_tsv_lists_all_taxa_with_na_for_not_listed(open_chart):
@@ -349,9 +350,9 @@ def test_tsv_and_page_of_a_zero_total_sample(open_chart):
     assert cell(page, 1, 1, "pct").text_content() == "-"
     assert cell(page, 2, 1, "pct").text_content() == "not listed"
     rows = page.evaluate("Export.crossTsv()").split("\n")
-    assert rows[1] == "0\tunclassified\tU\tno\t2\t2\t20.000000\t0\t0\tNA"
-    assert rows[2] == "1\troot\tR\tno\t8\t0\t80.000000\t0\t0\tNA"
-    assert rows[3] == "2\tBacteria\tD\tno\t8\t3\t80.000000\tNA\tNA\tNA"
+    assert rows[1] == "0\tunclassified\tU\tno\t2\t2\t20.000000\t0\t0\tNA\tfragments"
+    assert rows[2] == "1\troot\tR\tno\t8\t0\t80.000000\t0\t0\tNA\tfragments"
+    assert rows[3] == "2\tBacteria\tD\tno\t8\t3\t80.000000\tNA\tNA\tNA\tfragments"
 
 
 def flagged_pairs(n):
