@@ -6,7 +6,7 @@ Early and unreleased (version 0.0.0): not on PyPI or Bioconda. Licence: BSD 3-Cl
 
 ## What works
 
-Two commands, for Kraken2 reports (six columns, from `--report`), Kraken-style reports written by Bracken, and MetaPhlAn profiles (relative abundance; see [MetaPhlAn profiles](#metaphlan-profiles)).
+Two commands, for Kraken2 reports (six columns, from `--report`; or eight, from `--report-minimizer-data`, whose two minimizer columns are checked to be whole numbers but not shown), Kraken-style reports written by Bracken, and MetaPhlAn profiles (relative abundance; see [MetaPhlAn profiles](#metaphlan-profiles)).
 
 `check`, for every report:
 
@@ -137,7 +137,7 @@ Zoom and the cross-sample tab are timed until the next frame after the click. Th
 
 ## Not supported
 
-Eight-column `--report-minimizer-data` reports, `--use-mpa-style` reports, Bracken's `.bracken` table, MetaPhlAn's read-statistics table and MetaPhlAn 2 output, other profilers, standard input and compressed files. Each report is held in memory.
+`--use-mpa-style` reports, Bracken's `.bracken` table, MetaPhlAn's read-statistics table and MetaPhlAn 2 output, other profilers, standard input and compressed files. Each report is held in memory.
 
 ## Testing
 
