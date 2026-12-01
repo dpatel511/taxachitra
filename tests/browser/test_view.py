@@ -119,8 +119,22 @@ def test_bracken_unit_text(open_chart):
     assert "fragments" not in page.locator("body").inner_text()
 
 
+def test_unclassified_does_not_repeat_the_unit(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    assert page.locator("#unclassified").inner_text() == "200, 20.00% of total"
+    assert page.locator("#unit").inner_text() == "fragments"
+
+
+def test_file_details_are_folded_into_the_check_summary(open_chart):
+    page = open_chart({"basic.kreport": BASIC})
+    assert page.locator("#sha256").is_hidden()
+    page.locator("#check summary").click()
+    assert page.locator("#sha256").is_visible()
+
+
 def test_header_shows_the_file_hash_and_tool_version(open_chart):
     page = open_chart({"basic.kreport": BASIC})
+    page.locator("#check summary").click()
     text = page.locator("header").inner_text()
     assert hashlib.sha256(BASIC_PATH.read_bytes()).hexdigest() in text
     assert __version__ in text

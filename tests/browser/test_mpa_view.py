@@ -36,20 +36,21 @@ def basic(open_chart):
 
 
 def test_header_states_the_file(basic):
+    assert basic.locator("#source").is_hidden()  # folded into the check summary
+    basic.locator("#check summary").click()
     header = basic.locator("header").inner_text()
     assert "#mpa_vTest_202611" in header
     assert "1000 reads processed (as stated in the file)" in header
     assert "SampleID syn" in header
     assert "sum of top-level rows: 100.00000%" in header
     assert basic.locator("#total").get_attribute("data-value") == "10000000"
-    assert basic.locator("#unclassified").inner_text() == "10.0 relative abundance (%)"
+    assert basic.locator("#unclassified").inner_text() == "10.0%"
     assert basic.locator("#unclassified").get_attribute("data-value") == "1000000"
     summary = basic.locator("#check summary").inner_text()
     assert summary.startswith("8 of 12 lines used (4 header lines), 1 warning")
     assert "1 group with no row in this file" in summary
     assert "2 rows differ from the rows beneath them by rounding only (largest 0.00001)" in summary
-    basic.locator("#check summary").click()
-    item = basic.locator("#check li").first.inner_text()
+    item = basic.locator("#check li").first.inner_text()  # the check summary is open (above)
     assert item.startswith("whole file: ") and "line null" not in item
 
 
