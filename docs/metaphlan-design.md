@@ -78,6 +78,9 @@ Not verified: output of current MetaPhlAn 4.x releases other than `mpa_vOct22`, 
 - **Data line errors** (line rejected, file invalid): field count different from the column line (`field_count`); `clade_name` neither a valid path nor an unclassified name (`bad_clade_name`); a path whose n-th part does not carry the n-th prefix, or an empty part (`bad_rank_order`); a taxid path of a different length, or a part that is neither empty nor a non-negative integer (`bad_taxid_path`); an abundance that is not a number, is negative or above 100, or needs more than 9 decimal places (`bad_number`); a clade name seen before (`duplicate_clade`).
 - **Numbers:** decimals, integers (`100`) and exponent form (`5e-05`) are accepted and converted exactly (no floating point); sign characters, `nan`, `inf` and digit separators are not. The number of decimal places of a value is that of its exact decimal (`5e-05` has 5).
 - **Unclassified:** a top-level row named `UNKNOWN` or `UNCLASSIFIED` with taxid `-1`. Any other use of `-1` is a `bad_taxid_path` error.
+- Added 2026-12-01: a profile has at most one unclassified row. A second one under the other spelling is rejected as an error naming both lines (`duplicate_unclassified`); the same spelling twice stays `duplicate_clade`.
+- Added 2026-12-01: a file that starts with a byte order mark (U+FEFF) is an error on line 1 (`byte_order_mark`). The mark is then dropped and line 1 is read as usual, so the rest of the file is checked as if it were absent, without a false `missing_header` or `misplaced_header`. Kraken2-style reports keep rejecting such a first line (`bad_number`).
+- Added 2026-12-01: a clade name with more than eight parts is `bad_rank_order` with a message giving its number of levels; before this the message asked for a ninth `t__` part.
 - Row order is not relied on.
 
 ## Hierarchy and identity

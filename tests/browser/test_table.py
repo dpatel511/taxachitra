@@ -55,7 +55,7 @@ def state(page):
 
 
 def status(page):
-    """[rows matching, rows matching that have a box of their own] from beside the search."""
+    """[rows matching, rows matching that are in a box in the chart] from beside the search."""
     return [int(page.locator(f"#{i}").get_attribute("data-value")) for i in ("match-count", "match-boxed")]
 
 

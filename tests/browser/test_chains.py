@@ -4,6 +4,7 @@ and the opening number of columns chosen from the report.
 Expected numbers are written by hand from the inputs.
 """
 
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ import pytest
 pytest.importorskip("playwright.sync_api")
 
 T = 2000
+SVG_NS = "{http://www.w3.org/2000/svg}"
 # root, A, B and C all hold 10 with nothing of their own; C splits into D1 and D2.
 CHAIN = ("100.00\t10\t0\tR\t1\troot\n"
          "100.00\t10\t0\tD\t2\t  A\n"
@@ -107,6 +109,77 @@ def test_a_long_chain_label_names_its_ends(open_chart):
 def test_caption_counts_merged_chains(open_chart):
     page = open_chart({"c.kreport": CHAIN})
     assert "1 run of rows with the same value is drawn as one box" in page.evaluate("Export.svg()")
+
+
+# Bacteria's value differs from its only child's by rounding only, so both are drawn at 90.00000;
+# their values differ, so they are not one box.
+MPA_ROUNDING = MPA_HEAD + ("k__Bacteria\t2\t89.99999\t\nk__Bacteria|p__Firmicutes\t2|1239\t90.00000\t\n"
+                           "k__Bacteria|p__Firmicutes|c__A\t2|1239|3\t50.00000\t\n"
+                           "k__Bacteria|p__Firmicutes|c__B\t2|1239|4\t40.00000\t\n")
+
+
+def test_rows_of_the_same_drawn_size_but_different_values_are_not_merged(open_chart):
+    page = open_chart({"r.metaphlan": MPA_ROUNDING}, fmt="metaphlan")
+    assert chains(page) == []
+    assert page.locator('#icicle g[data-line="4"][data-kind="taxon"]').count() == 1  # Bacteria, file line 4
+    assert "89.99999" in page.locator('#icicle g[data-line="4"][data-kind="taxon"] title').text_content()
+    assert "90.00000" in page.locator('#icicle g[data-line="5"][data-kind="taxon"] title').text_content()
+
+
+def test_tooltip_and_details_give_each_members_value(open_chart):
+    page = open_chart({"c.kreport": CHAIN})
+    title = page.locator('#icicle g[data-line="4"][data-kind="taxon"] title').text_content()
+    for line, name, rank, taxid in ((1, "root", "R", 1), (2, "A", "D", 2), (3, "B", "P", 3), (4, "C", "C", 4)):
+        assert f"  {name} (rank {rank}, taxid {taxid}, line {line}): 10 fragments\n" in title
+    page.evaluate("App.set({selectedLine: 2})")
+    assert page.locator('#details [data-field="chain"]').inner_text() == (
+        "Drawn in one box with the rows of the same value: "
+        "root (10 fragments) › A (10 fragments) › B (10 fragments) › C (10 fragments)")
+    page = open_chart({"m.metaphlan": MPA_CHAIN}, fmt="metaphlan")
+    title = page.locator('#icicle g[data-line="5"][data-kind="taxon"] title').text_content()
+    assert "  A (rank k, taxid 1, line 4): 100.0%\n" in title and "  B (rank p, taxid 2, line 5): 100.0%\n" in title
+    page.evaluate("App.set({selectedLine: 4})")
+    assert page.locator('#details [data-field="chain"]').inner_text() == (
+        "Drawn in one box with the rows of the same value: A (100.0%) › B (100.0%)")
+
+
+def caption_text(page):
+    """The exported figure's caption as one string (wrapped lines joined without a separator)."""
+    root = ET.fromstring(page.evaluate("Export.svg()").encode("utf-8"))
+    g = [e for e in root.iter(SVG_NS + "g") if e.get("id") == "caption"]
+    return "".join("".join(t.itertext()) for t in g[0].iter(SVG_NS + "text"))
+
+
+def test_a_top_level_row_that_starts_a_chain_is_not_called_thin(open_chart):
+    page = open_chart({"c.kreport": CHAIN})
+    assert page.locator("#thin").is_hidden(timeout=T)
+    assert "Too thin" not in caption_text(page)
+
+
+def test_caption_names_the_selected_row_not_the_last_member(open_chart):
+    page = open_chart({"c.kreport": CHAIN})
+    page.evaluate("App.set({selectedLine: 1})")
+    assert "Selected (outlined): root (line 1)" in caption_text(page)
+    page.evaluate("App.set({selectedLine: 3})")
+    assert "Selected (outlined): B (line 3)" in caption_text(page)
+
+
+# Every row but root matches "x"; root, Xa, Xb and Xc are one box.
+CHAIN_X = ("100.00\t10\t0\tR\t1\troot\n"
+           "100.00\t10\t0\tD\t2\t  Xa\n"
+           "100.00\t10\t0\tP\t3\t    Xb\n"
+           "100.00\t10\t0\tC\t4\t      Xc\n"
+           "60.00\t6\t6\tO\t5\t        Xd1\n"
+           "40.00\t4\t4\tO\t6\t        Xd2\n")
+
+
+def test_search_status_counts_every_matching_row_in_a_chain_box(open_chart):
+    page = open_chart({"x.kreport": CHAIN_X})
+    page.evaluate("App.set({search: 'x'})")
+    count = [int(page.locator(f"#{i}").get_attribute("data-value")) for i in ("match-count", "match-boxed")]
+    assert count == [5, 5]
+    text = page.locator("#search-status").inner_text()
+    assert text == "5 rows match; 5 have a box in the chart, marked by a bar at the left edge."
 
 
 # ---- opening columns ----------------------------------------------------------

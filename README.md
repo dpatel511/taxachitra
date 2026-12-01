@@ -2,7 +2,7 @@
 
 Check taxonomic profiler reports against their own numbers, and draw them as one interactive HTML chart that opens without a network connection.
 
-Version 0.1.0, alpha: the interface may still change before 1.0 (see [Public interface](#public-interface)). Not yet published on PyPI or Bioconda; install it from this repository as below. Licence: BSD 3-Clause ([LICENSE](LICENSE)). Changes: [CHANGELOG.md](CHANGELOG.md).
+Version 0.1.0, alpha: the interface may still change before 1.0 (see [Public interface](#public-interface)). Published on PyPI (`pip install taxachitra`); not on Bioconda. Licence: BSD 3-Clause ([LICENSE](LICENSE)). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## What works
 
@@ -11,8 +11,8 @@ Two commands, for Kraken2 reports (six columns, from `--report`; or eight, from 
 `check`, for every report:
 
 - counts each line as used, blank or rejected, and says why a line was rejected;
-- reads numbers only as Kraken2 and Bracken write them: a count, taxid or percentage in any other form (`+5`, `1_000`, `nan`) rejects its row instead of being converted;
-- builds the taxonomy tree from the indentation, keyed by taxid. When a row is rejected, every row beneath it is rejected too (`parent_rejected`, naming the rejected line) rather than attached elsewhere, and the row above it is not checked against its children. A row rejected for its field count has no known indentation, so the rows after it are read as usual;
+- reads numbers only as Kraken2 and Bracken write them: a count, taxid or percentage in any other form (`+5`, `1_000`, `nan`) rejects its row instead of being converted, and so does a count or taxid above 2^63 - 1 or a percentage too large to read;
+- builds the taxonomy tree from the indentation, keyed by taxid. When a row is rejected, every row beneath it is rejected too (`parent_rejected`, naming the rejected line) rather than attached elsewhere, and the row above it is not checked against its children; this holds for a row rejected because it is not valid UTF-8, whose indentation can still be read. A row rejected for its field count has no known indentation, so the rows after it are read as usual. A row indented by an odd number of spaces (`odd_indent`) could be at either of two depths: neither possible parent is checked against its children, no later row is attached beneath either depth to a row before it, and the rows after it are otherwise read as usual;
 - verifies that each clade count equals its direct count plus its children's clade counts;
 - warns when a percentage disagrees with its counts.
 
@@ -22,7 +22,13 @@ No count is changed or filled in.
 
 ## Install and run
 
-Python 3.12 or later; no other package is needed. Install the `taxachitra` command from this repository:
+Python 3.12 or later; no other package is needed. Install the `taxachitra` command from PyPI:
+
+```bash
+python3 -m pip install taxachitra
+```
+
+or the latest version from this repository:
 
 ```bash
 python3 -m pip install "git+https://github.com/dpatel511/taxachitra"
@@ -59,17 +65,17 @@ taxachitra chart --format {kraken2,bracken,centrifuge,metaphlan} -o PATH|- [--na
 | Option | Meaning |
 |---|---|
 | `--format` | Required. Applies to every file in the run. |
-| `--json PATH` | Write a JSON summary (`format_version` 2) to a new or regular file, or to stdout with `-`. Every entry states its unit and counts header lines; MetaPhlAn totals, unclassified values and differences are exact decimal strings. `chart` writes the summary `check` writes; a report with a count, a taxid or a total above 2^53 - 1, which the chart cannot hold exactly, is listed there with the error `count_too_large`. |
+| `--json PATH` | Write a JSON summary (`format_version` 2) to a new or regular file in an existing directory, or to stdout with `-`. Every entry states its unit and counts header lines; MetaPhlAn totals, unclassified values and differences are exact decimal strings. `chart` writes the summary `check` writes; a report with a count, a taxid or a total above 2^53 - 1, which the chart cannot hold exactly, is listed there with the error `count_too_large`. |
 | `--quiet` | Print errors, plus one warning count line for each file with warnings. |
-| `-o PATH` | `chart` only, required. Write the HTML to a new or regular file, or to stdout with `-`. It must not be an input or the `--json` file, and `-o -` cannot be combined with `--json -`. The file is complete or untouched. |
+| `-o PATH` | `chart` only, required. Write the HTML to a new or regular file in an existing directory, or to stdout with `-`. It must not be an input or the `--json` file, and `-o -` cannot be combined with `--json -`. The file is complete or untouched. Where two spellings name the same new file only on this file system (a trailing dot on Windows, letter case on a case-insensitive file system), `chart` finds it after writing the chart: it keeps the chart, writes no JSON and exits 2. |
 | `--names A,B,...` | `chart` only. Sample names, one per file, separated by commas (so a name cannot contain a comma). By default the file name without its directory; two samples with the same name are a usage error, so the same file twice needs `--names`. So are two names that differ only by a tab, carriage return or line feed in place of a space, because the cross-sample TSV writes those characters as spaces. |
 
 | Exit status | Meaning |
 |---|---|
 | 0 | No errors; warnings are allowed |
 | 1 | Invalid input; `chart` writes no HTML |
-| 2 | Usage error |
-| 3 | Runtime failure, such as a file that cannot be read or written; `chart` writes no HTML for an unreadable input |
+| 2 | Usage error, such as an empty `-o` or `--json` or one in a directory that does not exist; found before any report is read, except `-o` and `--json` found to be one file after the chart is written (above) |
+| 3 | Runtime failure, such as a file that cannot be read or written, including stdout; `chart` writes no HTML for an unreadable input |
 
 The same inputs, names and version give a byte-identical HTML file; it holds no timestamp.
 
@@ -91,7 +97,7 @@ A report written by Bracken need not add up: in the sample report shipped with B
 - Rows are identified, and samples joined, by the full clade name: taxids are blank in many MetaPhlAn rows.
 - The header shows the database line, the reads processed and the sample line as written in the file.
 
-Refused: MetaPhlAn's read-statistics table (`estimated_number_of_reads_from_the_clade`) and files without the `#clade_name` column line, which includes MetaPhlAn 2 output.
+Refused: MetaPhlAn's read-statistics table (`estimated_number_of_reads_from_the_clade`) and files without the `#clade_name` column line, which includes MetaPhlAn 2 output. A file that starts with a byte order mark is an error (`byte_order_mark`), reported once on line 1; the rest of the file is still checked as if the mark were absent. A profile with both an `UNKNOWN` and an `UNCLASSIFIED` row is an error (`duplicate_unclassified`, naming both lines).
 
 ## Public interface
 
@@ -110,11 +116,11 @@ One HTML file with every report row embedded and no external reference; a conten
 
 - a header per sample: total with its unit (Kraken2: fragments; Bracken: count, Bracken estimate; Centrifuge: reads, a mate pair counting once), unclassified count and percentage, the check result with its warnings, and, folded into the check result, the file's SHA-256, the tool version and (MetaPhlAn) the header lines read from the file;
 - an icicle chart, all ranks shown, six to twelve columns on opening (below); click or Enter zooms, a breadcrumb returns, arrow keys move between boxes. Direct counts (not repeated for a row with nothing beneath it), boxes too thin to draw (merged as "k smaller taxa") and, for Bracken, "unaccounted" counts and "children exceed this clade" marks (worded "direct + children exceed" when the row's direct count is part of the excess) are drawn and labelled where they fit;
-- rows with the same value, each the only row beneath the one before and holding nothing of its own, drawn as one box with their names joined by "›" (every row stays in the table, tooltip and details), so a column holds the next split; the chart opens with enough columns (6 to 12) to reach the first real split of its largest lineage ([docs/chain-design.md](docs/chain-design.md));
+- rows with the same value, each the only row beneath the one before and holding nothing of its own, drawn as one box with their names joined by "›" (every row stays in the table, and the tooltip and details give each row's value), so a column holds the next split; the chart opens with enough columns (6 to 12) to reach the first real split of its largest lineage ([docs/chain-design.md](docs/chain-design.md));
 - above the chart, any top-level row drawn too thin to read (for example root beside 99% unclassified reads) is named with its count and a Show button that zooms to it, and the exported figure's caption names it too; the chart itself stays to scale;
 - a "main ranks only" switch that states how many rows it hides and shows their counts in the nearest shown ancestor;
 - details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings;
-- a table of every row of the current sample, sortable and searchable (part of a name, ignoring case, or an exact taxid); search also marks matches in the chart;
+- a table of every row of the current sample, sortable and searchable (part of a name, ignoring case, or an exact taxid); search also marks matches in the chart and states how many matching rows have a box there (each row in a box of rows with the same value counts) and how many are in the table only;
 - with more than one sample, a cross-sample table: one row per taxid, clade count and percentage per sample, direct counts on request. A taxid missing from a report is "not listed", never 0; a taxid whose name, rank or lineage differs between samples is flagged with each variant shown;
 - export: SVG and PNG of the chart with a caption, TSV of the current sample and of the cross-sample table (`NA` where a taxid is not listed). Every TSV ends with a `unit` column holding the unit shown in the page header (for example `fragments`), the same on every row.
 

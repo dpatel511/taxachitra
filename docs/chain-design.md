@@ -19,9 +19,9 @@ Found in a first-use walkthrough of charts made from real reports (research.md s
 
 - A **chain** is a run of rows v0, v1, …, vk (k ≥ 1) in the view tree where each vi before vk:
   - has exactly one row beneath it, vi+1;
-  - has a drawn size equal to vi+1's;
+  - has a value equal to vi+1's, and a drawn size equal to vi+1's;
   - has no direct count, no unaccounted or hidden counts, no mismatch and no warning.
-- So every row in the chain has the same value, and merging loses no number. Placeholders (MetaPhlAn groups with no row in the file) are never part of a chain: they have no value.
+- So every row in the chain has the same value, and merging loses no number. Equal drawn sizes alone are not enough: a MetaPhlAn row that differs from its only child by rounding only (for example 89.99999 above 90.00000) is drawn at the child's size, and is not merged (added 2026-12-01). Placeholders (MetaPhlAn groups with no row in the file) are never part of a chain: they have no value.
 - A chain is drawn as **one box in one column**:
   - its label is the names joined by " › ";
   - if they do not fit, the label is the first and last name with the number of levels between them, "CFGB8514 › … › SGB37835 (6 levels)";
@@ -29,7 +29,9 @@ Found in a first-use walkthrough of charts made from real reports (research.md s
   - the next column holds vk's children.
 - Columns then count branching levels, not rows. A row's column can differ from that of a row at the same depth elsewhere; the note above the chart says so when a chain is drawn.
 - **Clicking** the box zooms to vk, and the breadcrumb lists every member.
-- **The tooltip and the details panel** list every member, with rank, taxid, line and value. The table is unchanged: every row keeps its own line there.
+- **The tooltip and the details panel** list every member, with rank, taxid, line and value (the details give each member's name and value). The table is unchanged: every row keeps its own line there.
+- **The search status** counts every matching row in a drawn box, so each member of a chain counts once.
+- **The thin-row note** finds a top-level row's box by the chain's first member, and **the caption's selected row** is the row selected, not the chain's last member.
 - **Search** marks the box if any member matches.
 - **The exported figure's caption** says how many chains were merged.
 - Chains are found in the view tree, so the main-ranks switch first hides rows, then merges what remains equal.
@@ -48,7 +50,7 @@ Found in a first-use walkthrough of charts made from real reports (research.md s
 ## Tests
 
 - Model:
-  - a chain is merged only when sizes are equal;
+  - a chain is merged only when values and sizes are equal (not when a value differs by rounding only);
   - it is not merged when there is a direct count, a mismatch, a second child or a placeholder;
   - every member is listed;
   - the next column holds the last member's children;

@@ -145,12 +145,15 @@ var Model = (function () {
   }
 
   // A chain (docs/chain-design.md): v and the rows below it while each has exactly one row
-  // beneath it of the same size and holds nothing of its own (no direct, unaccounted or hidden
-  // count, no mismatch, no warning). Every member then has the same value, so the chain is
-  // drawn as one box without losing a number. Placeholders are never members: they have no value.
+  // beneath it of the same value and size and holds nothing of its own (no direct, unaccounted
+  // or hidden count, no mismatch, no warning). Every member then has the same value, so the chain
+  // is drawn as one box without losing a number. Equal sizes alone are not enough: a MetaPhlAn
+  // row below its only child by rounding is drawn at the child's size. Placeholders are never
+  // members: they have no value.
   function chainOf(v) {
     var out = [v];
     while (v.children.length === 1 && !v.node.placeholder && !v.children[0].node.placeholder &&
+           v.children[0].clade === v.clade &&
            v.children[0].size === v.size && !(v.direct > 0) && !(v.hiddenDirect > 0) &&
            !(v.unaccounted > 0) && !(v.hiddenUnaccounted > 0) && !(v.over > 0) && !(v.hiddenOver > 0) &&
            !v.warnings.length && !v.hiddenWarnings.length && v.delta === 0) {

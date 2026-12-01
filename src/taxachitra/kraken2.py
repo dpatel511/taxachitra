@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
@@ -111,28 +112,38 @@ def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool =
         if not line.strip():
             rep.lines_skipped += 1
             continue
-        if any("\udc80" <= c <= "\udcff" for c in line):  # surrogateescape'd byte
-            _problem(rep, line_no, "bad_encoding", "line is not valid UTF-8")
-            rep.lines_rejected += 1
-            continue
-
-        depth = _row_depth(line, rep)
+        # The indentation is plain spaces, readable even when the name holds a bad byte.
+        indent = _row_indent(line, rep)
+        depth = indent // 2 if indent is not None and indent % 2 == 0 else None
+        bad_encoding = any("\udc80" <= c <= "\udcff" for c in line)  # surrogateescape'd byte
         if barrier is not None and depth is not None:
             if depth > barrier[0]:
-                _problem(rep, line_no, "parent_rejected",
-                         f"row is beneath line {barrier[1]}, which was rejected")
+                if bad_encoding:
+                    _problem(rep, line_no, "bad_encoding", "line is not valid UTF-8")
+                else:
+                    _problem(rep, line_no, "parent_rejected",
+                             f"row is beneath line {barrier[1]}, which was rejected")
                 rep.lines_rejected += 1
                 continue
             barrier = None
 
-        node = _parse_row(line, line_no, rep, stack)
+        if bad_encoding:
+            _problem(rep, line_no, "bad_encoding", "line is not valid UTF-8")
+            node = None
+        else:
+            node = _parse_row(line, line_no, rep, stack)
         if node is None:
             rep.lines_rejected += 1
             if depth is not None:
                 barrier = (depth, line_no)
-                if 0 < depth <= len(stack):
-                    stack[depth - 1].rejected_child = True
+                _mark_parent(stack, depth)
                 del stack[depth:]
+            elif indent is not None:
+                # Odd indentation: depth indent // 2 or the next one. Start no cascade, but check
+                # neither candidate parent, and close the rows below both depths.
+                _mark_parent(stack, indent // 2)
+                _mark_parent(stack, indent // 2 + 1)
+                del stack[indent // 2 + 1:]
             continue
         rep.lines_used += 1
         rep.nodes.append(node)
@@ -178,12 +189,18 @@ def _field_count_ok(fields: list[str], rep: Report) -> bool:
     return len(fields) in counts and not (rep.columns and len(fields) != rep.columns)
 
 
-def _row_depth(line: str, rep: Report) -> Optional[int]:
-    """Depth from the name field's indentation; None when the field count leaves it unknown."""
+def _row_indent(line: str, rep: Report) -> Optional[int]:
+    """Spaces before the name; None when the field count leaves the name field unknown."""
     fields = line.split("\t")
     if not _field_count_ok(fields, rep):
         return None
-    return (len(fields[-1]) - len(fields[-1].lstrip(" "))) // 2
+    return len(fields[-1]) - len(fields[-1].lstrip(" "))
+
+
+def _mark_parent(stack: list[Node], depth: int) -> None:
+    """A row rejected at this depth: its count is missing from the nearest row above it."""
+    if depth > 0 and stack:
+        stack[min(depth, len(stack)) - 1].rejected_child = True
 
 
 def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optional[Node]:
@@ -205,11 +222,11 @@ def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optio
         if not PCT_RE.fullmatch(pct_s):
             raise ValueError(f"percentage {pct_s!r} is not a decimal number")
         pct = float(pct_s)
+        if math.isinf(pct):
+            raise ValueError("percentage is too large to read")
         clade = _count(clade_s, "clade count")
         direct = _count(direct_s, "direct count")
-        if not DIGITS_RE.fullmatch(taxid_s):
-            raise ValueError(f"taxid {taxid_s!r} is not a whole number")
-        taxid = int(taxid_s)
+        taxid = _count(taxid_s, "taxid", "taxid")
     except ValueError as exc:
         _problem(rep, line_no, "bad_number", str(exc))
         return None
@@ -238,13 +255,14 @@ def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optio
     return Node(line_no, taxid, name, rank, depth, pct, clade, direct, parent)
 
 
-def _count(s: str, what: str) -> int:
+def _count(s: str, what: str, short: str = "count") -> int:
     if not DIGITS_RE.fullmatch(s):
         raise ValueError(f"{what} {s!r} is not a whole number")
-    n = int(s)
-    if n > MAX_COUNT:
-        raise ValueError("count is larger than a signed 64-bit integer")
-    return n
+    digits = s.lstrip("0") or "0"
+    # Checked before int(), which refuses strings over Python's own digit limit with its own text.
+    if len(digits) > len(str(MAX_COUNT)) or int(digits) > MAX_COUNT:
+        raise ValueError(f"{short} is larger than a signed 64-bit integer")
+    return int(digits)
 
 
 def _reconcile(rep: Report, mismatch_severity: str) -> None:

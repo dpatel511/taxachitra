@@ -164,10 +164,58 @@ def test_failed_html_write_keeps_old_file_writes_json_exit_3(tmp_path, capsys, m
     assert listing(tmp_path) == ["c.html", "good", "s.json"]
 
 
-def test_html_into_missing_directory(tmp_path, capsys):
+@pytest.mark.parametrize("spelling", ["x.html.", "X.HTML"], ids=["trailing-dot", "case"])
+def test_output_and_json_aliased_by_the_file_system_never_lose_the_chart(tmp_path, capsys, spelling):
+    # Windows drops a trailing dot, and a case-insensitive file system ignores case, so two spellings
+    # can name one file that does not exist yet; only the file system can tell, once it exists.
     p = report(tmp_path, "good", GOOD)
-    assert chart("-o", str(tmp_path / "no" / "c.html"), p) == 3
-    assert "error write_failed:" in capsys.readouterr().err
+    out, alias = tmp_path / "x.html", str(tmp_path / spelling)
+    out.write_text("probe")
+    try:
+        aliased = os.path.samefile(out, alias)
+    except OSError:
+        aliased = False
+    out.unlink()
+    if not aliased:
+        pytest.skip(f"{spelling} and x.html are different files here")
+    try:
+        code = chart("-o", str(out), "--json", alias, p)
+    except SystemExit as e:   # refused before reading, where the spellings compare equal
+        code = e.code
+    assert code == 2
+    assert "-o and --json name the same file" in capsys.readouterr().err
+    assert [f for f in listing(tmp_path) if f != "good"] in ([], ["x.html"])
+    if out.exists():
+        assert out.read_bytes() == expected_html(("good", p))
+
+
+@pytest.mark.parametrize("sink", ["closed-pipe", "dev-full"])
+@pytest.mark.parametrize("args", [["check", "--json", "-"], ["chart", "-o", "{out}", "--json", "-"],
+                                  ["chart", "-o", "-"]], ids=["check-json", "chart-json", "chart-html"])
+def test_failed_write_to_stdout_exits_3(tmp_path, args, sink):
+    p = report(tmp_path, "good", GOOD)
+    command, *rest = [a.format(out=str(tmp_path / "c.html")) for a in args]
+    if sink == "dev-full":
+        if not os.path.exists("/dev/full"):
+            pytest.skip("no /dev/full here")
+        fd = os.open("/dev/full", os.O_WRONLY)
+    else:
+        r, fd = os.pipe()
+        os.close(r)
+    try:
+        proc = subprocess.run([sys.executable, "-m", "taxachitra", command, "--format", "kraken2", *rest, p],
+                              stdout=fd, stderr=subprocess.PIPE, env=dict(os.environ, PYTHONPATH=str(SRC)))
+    finally:
+        os.close(fd)
+    err = proc.stderr.decode("utf-8", "replace")
+    assert proc.returncode == 3, err
+    assert "-: error write_failed:" in err and "Exception ignored" not in err and "Traceback" not in err
+
+
+def test_html_into_missing_directory_is_a_usage_error(tmp_path, capsys, no_reading):
+    p = report(tmp_path, "good", GOOD)
+    assert refused(["chart", "--format", "kraken2", "-o", str(tmp_path / "no" / "c.html"), p]) == 2
+    assert "-o: no such directory" in capsys.readouterr().err
     assert not (tmp_path / "no").exists()
 
 
@@ -269,13 +317,18 @@ def refused_with(argv, capsys, fragment):
     (["--json", "{out}"], "same file"),
     (["-o", "{dir}"], "-o must name a regular file"),
     (["--json", "{dir}"], "--json must name a regular file"),
+    (["-o", ""], "-o is empty"),
+    (["--json", ""], "--json is empty"),
+    (["-o", "{nodir}"], "-o: no such directory"),
+    (["--json", "{nodir}"], "--json: no such directory"),
 ], ids=["names-short", "names-long", "names-empty-last", "names-empty-first", "names-duplicate",
-        "names-tab", "names-cr", "names-lf", "both-stdout", "o-is-input", "json-is-input", "o-is-json", "o-is-dir", "json-is-dir"])
+        "names-tab", "names-cr", "names-lf", "both-stdout", "o-is-input", "json-is-input", "o-is-json", "o-is-dir",
+        "json-is-dir", "o-empty", "json-empty", "o-no-dir", "json-no-dir"])
 def test_usage_errors_read_and_write_nothing(tmp_path, capsys, no_reading, extra, fragment):
     a, b = report(tmp_path, "a", GOOD), report(tmp_path, "b", GOOD)
     (tmp_path / "d").mkdir()
     out = str(tmp_path / "c.html")
-    fill = {"a": a, "b": b, "out": out, "dir": str(tmp_path / "d")}
+    fill = {"a": a, "b": b, "out": out, "dir": str(tmp_path / "d"), "nodir": str(tmp_path / "no" / "x")}
     extra = [x.format(**fill) for x in extra]
     if "-o" not in extra:
         extra = ["-o", out, *extra]

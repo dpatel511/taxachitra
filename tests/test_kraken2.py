@@ -366,6 +366,105 @@ def test_row_of_unknown_depth_does_not_start_a_cascade():
     assert rep.by_taxid[2].parent.taxid == 1
 
 
+def test_rows_beneath_a_non_utf8_row_are_rejected_and_its_parent_not_checked(tmp_path):
+    # Line 3's name has a Latin-1 byte; its indentation is plain spaces, so its depth is known.
+    path = tmp_path / "latin1.kreport"
+    path.write_bytes(b"100.00\t10\t0\tR\t1\troot\n"
+                     b"50.00\t5\t5\tS\t2\t  sp1\n"
+                     b"50.00\t5\t0\tS\t3\t  M\xfcller\n"
+                     b"50.00\t5\t5\tS1\t4\t    strain\n")
+    rep = read_report(path)
+    assert problems(rep) == [(3, "bad_encoding"), (4, "parent_rejected")]
+    assert "line 3" in rep.problems[1].message
+    assert rep.by_taxid[2].children == [] and (rep.lines_used, rep.lines_rejected) == (2, 2)
+
+
+def test_non_utf8_row_inside_a_rejected_subtree_keeps_its_own_reason(tmp_path):
+    path = tmp_path / "latin1.kreport"
+    path.write_bytes(b"100.00\t10\t0\tR\t1\troot\n"
+                     b"100.00\t10\t0\tX\t2\t  A\n"
+                     b"100.00\t10\t10\tS\t3\t    caf\xe9\n"
+                     b"100.00\t10\t10\tS1\t4\t      below\n")
+    rep = read_report(path)
+    assert problems(rep) == [(2, "unknown_rank"), (3, "bad_encoding"), (4, "parent_rejected")]
+    assert "line 2" in rep.problems[2].message
+
+
+def test_rejected_indent_jump_does_not_blame_the_deepest_row():
+    rows = [("100.00", 10, 0, "R", 1, "root"),
+            ("100.00", 10, 0, "D", 2, "  A"),
+            ("100.00", 10, 10, "S", 3, "      jumped")]   # depth 3 under A, depth 2 missing
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(3, "indent_jump")]
+
+
+def test_odd_indent_row_starts_no_cascade_and_both_parents_are_not_checked():
+    rows = [("100.00", 10, 0, "R", 1, "root"),
+            ("50.00", 5, 5, "S", 2, " sp1"),              # depth 0 or 1
+            ("50.00", 5, 0, "S", 3, "  sp2"),
+            ("50.00", 5, 5, "S1", 4, "    strain")]
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(2, "odd_indent")]
+    assert rep.by_taxid[3].parent is rep.by_taxid[1]
+    assert rep.by_taxid[4].parent is rep.by_taxid[3]
+
+
+def test_odd_indent_row_with_another_error_starts_no_cascade():
+    rows = [("100.00", 10, 0, "R", 1, "root"),
+            ("50.00", "x", 5, "S", 2, " sp1"),            # bad_number, found before odd_indent
+            ("50.00", 5, 0, "S", 3, "  sp2"),
+            ("50.00", 5, 5, "S1", 4, "    strain")]
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(2, "bad_number")]
+    assert rep.by_taxid[3].parent is rep.by_taxid[1]
+
+
+def test_odd_indent_row_ends_the_subtree_of_deeper_rows():
+    rows = [("100.00", 10, 0, "R", 1, "root"),
+            ("100.00", 10, 0, "D", 2, "  A"),
+            ("50.00", 5, 5, "P", 3, "    B"),
+            ("50.00", 5, 5, "P", 4, "   odd"),            # depth 1 or 2: B can have no more children
+            ("50.00", 5, 5, "C", 5, "      C")]
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert [c for _, c in problems(rep)] == ["odd_indent", "indent_jump"]
+    assert rep.by_taxid[3].children == []
+
+
+def test_odd_indent_row_too_deep_marks_the_deepest_row():
+    rows = [("100.00", 10, 0, "R", 1, "root"),
+            ("100.00", 10, 0, "D", 2, "  A"),
+            ("100.00", 10, 10, "S", 3, "         deep")]  # 9 spaces: depth 4 or 5, under A
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(3, "odd_indent")]
+
+
+def test_count_or_taxid_too_long_for_python_has_project_wording():
+    for row in (["100.00", "1" * 5000, "0", "R", "1", "root"],
+                ["100.00", "10", "10", "R", "1" * 5000, "root"]):
+        rep = parse_report(["\t".join(row) + "\n"])
+        assert codes(rep) == ["bad_number", "empty_report"]
+        assert "signed 64-bit integer" in rep.problems[0].message
+        assert "set_int_max_str_digits" not in rep.problems[0].message
+
+
+def test_count_with_many_leading_zeros_is_read():
+    rep = parse_report([f"100.00\t{'0' * 5000}10\t10\tR\t1\troot\n"])
+    assert rep.ok and rep.by_taxid[1].clade_count == 10
+
+
+def test_taxid_above_signed_64_bit_is_rejected():
+    assert parse_report([f"100.00\t10\t10\tR\t{2**63 - 1}\troot\n"]).ok
+    rep = parse_report([f"100.00\t10\t10\tR\t{2**63}\troot\n"])
+    assert codes(rep) == ["bad_number", "empty_report"]
+    assert rep.problems[0].message == "taxid is larger than a signed 64-bit integer"
+
+
+def test_percentage_too_large_for_a_float_is_rejected():
+    rep = parse_report(["1" * 400 + "\t10\t10\tR\t1\troot\n"])
+    assert codes(rep) == ["bad_number", "empty_report"]
+    assert "too large" in rep.problems[0].message
+
+
 def test_duplicate_taxid_is_an_error():
     rep = parse_report(tsv(
         ("100.00", 20, 0, "R", 1, "root"),

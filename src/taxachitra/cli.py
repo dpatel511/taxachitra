@@ -69,6 +69,11 @@ def main(argv: Optional[list[str]] = None) -> int:
 def _check_target(parser: argparse.ArgumentParser, flag: str, dest: Optional[str], files: list[str]) -> None:
     if dest in (None, "-"):
         return
+    if dest == "":
+        parser.error(f"{flag} is empty (use - for stdout)")
+    parent = os.path.dirname(dest) or "."
+    if not os.path.isdir(parent):
+        parser.error(f"{flag}: no such directory: {parent}")
     if any(_same_file(dest, f) for f in files):
         parser.error(f"{flag} would overwrite an input file: {dest}")
     # Renaming over a device, FIFO or link would destroy it (as root, even /dev/null).
@@ -151,6 +156,13 @@ def _run_chart(args: argparse.Namespace) -> int:
         except OSError as exc:
             _log(f"{args.output}: error write_failed: {exc}")
             status = RUNTIME
+    # Two spellings that neither existed can name one file (a trailing dot on Windows, case on a
+    # case-insensitive file system); only now that the chart exists can the file system tell.
+    if (args.json not in (None, "-") and args.output != "-" and os.path.exists(args.json)
+            and os.path.exists(args.output) and os.path.samefile(args.output, args.json)):
+        _log(f"taxachitra chart: error: -o and --json name the same file: {args.output}; "
+             "the chart was written and the JSON summary was not")
+        return USAGE
     if args.json is not None and not _write_summary(entries, args.json):
         return RUNTIME
     return status
@@ -178,13 +190,17 @@ def _write_text(text: str, dest: str, lf: bool = False) -> None:
     With lf, the text is written as UTF-8 bytes with its LF line endings on every platform.
     """
     if dest == "-":
-        sys.stdout.flush()
-        if lf:
-            sys.stdout.buffer.write(text.encode("utf-8"))
-            sys.stdout.buffer.flush()
-        else:
-            sys.stdout.write(text)
+        try:
             sys.stdout.flush()
+            if lf:
+                sys.stdout.buffer.write(text.encode("utf-8"))
+                sys.stdout.buffer.flush()
+            else:
+                sys.stdout.write(text)
+                sys.stdout.flush()
+        except OSError:
+            _discard_stdout()
+            raise
         return
     # open(..., "x") rather than tempfile: the result keeps the usual file permissions.
     tmp = f"{dest}.{os.getpid()}.tmp"
@@ -196,6 +212,19 @@ def _write_text(text: str, dest: str, lf: bool = False) -> None:
     except BaseException:
         os.remove(tmp)
         raise
+
+
+def _discard_stdout() -> None:
+    """Point stdout at the null device, as Python's documentation on SIGPIPE advises, so the
+    flush at exit cannot fail again on what was not written (and turn status 3 into 120)."""
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, sys.stdout.fileno())
+        finally:
+            os.close(devnull)
+    except (OSError, ValueError):   # stdout without a file descriptor, for example when captured
+        pass
 
 
 def _check_file(path: str, fmt: str) -> tuple[dict, Optional[Union[Report, Profile]]]:
