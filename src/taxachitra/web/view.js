@@ -80,22 +80,27 @@ var View = (function () {
   function whereText(w) { return (w.line === null ? "whole file: " : "line " + w.line + ": ") + w.message; }
 
   // Colour key of every row in one pass in file order: the taxid of the phylum-level
-  // (rank P) row on its lineage, else of its highest ancestor that is not a root-level
-  // (R, R1, ...) or unclassified row. The hue depends only on that taxid.
+  // (rank P) row on its lineage; where there is none, of the class (C), then the order (O);
+  // else of its highest ancestor that is not a root-level (R, R1, ...) or unclassified row.
+  // The hue depends only on that taxid. (A virus-only report often has no phylum rows.)
   function colourKeys(tree) {
     var keys = colourCache.get(tree);
     if (keys) return keys;
-    var phylum = {}, top = {};
+    var phylum = {}, cls = {}, ord = {}, top = {};
     keys = {};
-    // MetaPhlAn: the phylum is rank p and rows are identified by their clade name.
-    var phylumRank = mpa() ? "p" : "P";
+    // MetaPhlAn: ranks are lower case and rows are identified by their clade name.
+    var ranks = mpa() ? ["p", "c", "o"] : ["P", "C", "O"];
+    function inherit(seen, rank, n, id) { return n.rank === rank ? id : (n.parent ? seen[n.parent.line] : null); }
     tree.order.forEach(function (n) {
       var p = n.parent, id = mpa() ? n.key : n.taxid;
-      phylum[n.line] = n.rank === phylumRank ? id : (p ? phylum[p.line] : null);
+      phylum[n.line] = inherit(phylum, ranks[0], n, id);
+      cls[n.line] = inherit(cls, ranks[1], n, id);
+      ord[n.line] = inherit(ord, ranks[2], n, id);
       // Root and the unranked rows above the first main rank: R and R1 in Kraken2, "-" in Centrifuge.
       var rootish = n.rank === "U" || (!mpa() && (n.rank.charAt(0) === "R" || n.rank === "-"));
       top[n.line] = p && top[p.line] !== null ? top[p.line] : (rootish ? null : id);
-      keys[n.line] = phylum[n.line] !== null ? phylum[n.line] : top[n.line];
+      keys[n.line] = phylum[n.line] !== null ? phylum[n.line] : cls[n.line] !== null ? cls[n.line]
+                   : ord[n.line] !== null ? ord[n.line] : top[n.line];
     });
     colourCache.set(tree, keys);
     return keys;
