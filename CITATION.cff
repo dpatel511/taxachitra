@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use taxachitra, please cite it as below."
+title: "taxachitra"
+abstract: "Check taxonomic profiler reports against their own numbers, and draw them as one interactive offline HTML chart."
+type: software
+authors:
+  - given-names: Dev
+    family-names: Patel
+repository-code: "https://github.com/dpatel511/taxachitra"
+license: BSD-3-Clause
+version: 0.1.0
+keywords:
+  - metagenomics
+  - taxonomy
+  - visualisation
