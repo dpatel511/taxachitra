@@ -2,7 +2,7 @@
 
 Check taxonomic profiler reports against their own numbers, and draw them as one interactive HTML chart that opens without a network connection.
 
-Version 0.1.0, alpha: the interface may still change before 1.0 (see [Public interface](#public-interface)). Published on PyPI (`pip install taxachitra`); not on Bioconda. Licence: BSD 3-Clause ([LICENSE](LICENSE)). Changes: [CHANGELOG.md](CHANGELOG.md).
+Version 0.1.1, alpha: the interface may still change before 1.0 (see [Public interface](#public-interface)). Published on PyPI (`pip install taxachitra`); not on Bioconda. Licence: BSD 3-Clause ([LICENSE](LICENSE)). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## What works
 
