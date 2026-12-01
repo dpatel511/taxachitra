@@ -35,7 +35,7 @@ def test_check_metaphlan_json(capsys):
     doc = json.loads(capsys.readouterr().out)
     entry = doc["inputs"][0]
     assert entry["problems"][0].pop("message")
-    assert doc == {"format_version": 2, "tool_version": "0.1.0", "inputs": [{
+    assert doc == {"format_version": 2, "tool_version": "0.1.1", "inputs": [{
         "path": str(BASIC), "format": "metaphlan", "unit": "relative abundance (%)", "status": "ok",
         "lines": {"total": 12, "used": 8, "blank": 0, "header": 4, "rejected": 0},
         "total": "100.00000", "unclassified": "10.0", "errors": 0, "warnings": 1,

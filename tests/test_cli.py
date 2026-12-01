@@ -25,7 +25,7 @@ def run_module(*args, **env):
 
 def test_version_through_python_m():
     r = run_module("--version")
-    assert (r.returncode, r.stdout, r.stderr) == (0, "taxachitra 0.1.0\n", "")
+    assert (r.returncode, r.stdout, r.stderr) == (0, "taxachitra 0.1.1\n", "")
 
 
 @pytest.mark.parametrize("argv", [["-h"], ["check", "-h"]])
@@ -123,7 +123,7 @@ def test_json_stdout_fields_and_values(tmp_path, capsys):
     doc = json.loads(capsys.readouterr().out)
     problem = doc["inputs"][0]["problems"][0]
     assert problem.pop("message")
-    assert doc == {"format_version": 2, "tool_version": "0.1.0", "inputs": [{
+    assert doc == {"format_version": 2, "tool_version": "0.1.1", "inputs": [{
         "path": p, "format": "bracken", "unit": "count (Bracken estimate)", "status": "ok",
         "lines": {"total": 2, "used": 2, "blank": 0, "header": 0, "rejected": 0},
         "total": 100, "unclassified": None, "errors": 0, "warnings": 1,

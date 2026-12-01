@@ -2,7 +2,7 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the interface listed under "Public interface" in the README may change in any minor release, and every such change is listed below.
 
-## Unreleased
+## 0.1.1 (2026-12-02)
 
 Fixes from a review of 0.1.0 that ran every command and page state against real and adversarial reports.
 
