@@ -36,7 +36,9 @@ def test_root_and_unranked_rows_above_a_main_rank_are_not_coloured_as_taxa(open_
     assert hue(page, 4) not in (NEUTRAL, UNCLASSIFIED) and hue(page, 18) not in (NEUTRAL, UNCLASSIFIED)
     assert hue(page, 4) != hue(page, 18)
     # A "-" row below a main rank takes its ancestors' colour: Terrabacteria group (12) under Bacteria.
-    assert hue(page, 12) == hue(page, 4)
+    # A "-" row below a main rank takes its ancestors' colour: Escherichia coli K-12 (11) under
+    # E. coli (10). (Terrabacteria group, 12, shares a box with Bacillota, 13: same value.)
+    assert hue(page, 11) == hue(page, 10) and hue(page, 11) not in (NEUTRAL, UNCLASSIFIED)
 
 
 def test_hidden_rows_add_their_direct_counts_to_the_shown_ancestor(open_chart):

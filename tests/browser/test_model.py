@@ -74,7 +74,8 @@ window.T = {
       if (b.kind !== "taxon" || b.x + b.w >= b.w * columns - eps) return;
       var inner = boxes.filter(function (o) {
         if (Math.abs(o.x - (b.x + b.w)) > eps) return false;
-        if (o.kind === "taxon") { var p = view.byLine[o.line].parent; return !!p && p.line === b.line; }
+        // A chain box (docs/chain-design.md) sits under the parent of its first member.
+        if (o.kind === "taxon") { var p = view.byLine[o.chain ? o.chain[0] : o.line].parent; return !!p && p.line === b.line; }
         return o.line === b.line;
       }).sort(function (a, c) { return a.y - c.y; });
       var y = b.y;
@@ -140,12 +141,13 @@ def test_sizes_and_box_heights_on_the_synthetic_file(basic):
         [2, "direct", 100, 790, 10, 10, 0, False],
         [4, "taxon", 200, 0, 600, 600, 0, False],
         [10, "taxon", 200, 600, 190, 190, 0, False],
-        [5, "taxon", 300, 0, 400, 400, 0, False],
+        [6, "taxon", 300, 0, 400, 400, 0, False],   # Pseudomonadota (5) and Escherichia (6): one box
         [9, "taxon", 300, 400, 150, 150, 0, False],
         [4, "direct", 300, 550, 50, 50, 0, False],
-        [6, "taxon", 400, 0, 400, 400, 0, False],
-        [7, "taxon", 500, 0, 300, 300, 0, True],
-        [6, "direct", 500, 300, 100, 100, 0, False],
+        [7, "taxon", 400, 0, 300, 300, 0, False],
+        [6, "direct", 400, 300, 100, 100, 0, False],
+        [8, "taxon", 500, 0, 100, 100, 0, False],
+        [7, "direct", 500, 100, 200, 200, 0, False],
     ])
     assert problems(basic) == []
 
@@ -165,10 +167,11 @@ def test_children_ordered_by_clade_then_taxid(basic):
 def test_focus_shows_the_node_and_its_descendants(basic):
     assert rounded(boxes(basic, focus=4, columns=3, width=300, height=600)) == rounded([
         [4, "taxon", 0, 0, 600, 600, 0, False],
-        [5, "taxon", 100, 0, 400, 400, 0, False],
+        [6, "taxon", 100, 0, 400, 400, 0, False],   # Pseudomonadota (5) and Escherichia (6): one box
         [9, "taxon", 100, 400, 150, 150, 0, False],
         [4, "direct", 100, 550, 50, 50, 0, False],
-        [6, "taxon", 200, 0, 400, 400, 0, True],
+        [7, "taxon", 200, 0, 300, 300, 0, True],
+        [6, "direct", 200, 300, 100, 100, 0, False],
     ])
     assert problems(basic, focus=4, columns=3, width=300, height=600) == []
 
@@ -189,11 +192,12 @@ def test_main_ranks_on_the_synthetic_file(basic):
     assert n[7]["hiddenDirect"] == 100 and n[7]["children"] == []
     assert n[7]["size"] == 300 and n[2]["size"] == 800
     assert problems(basic, main_only=True) == []
-    # E. coli moves up to column 4; its direct 200 and the hidden K-12's 100 follow in column 5.
+    # E. coli moves up to column 3 (cellular organisms is hidden; Pseudomonadota and Escherichia
+    # share one box); its direct 200 and the hidden K-12's 100 follow in column 4.
     assert [b for b in boxes(basic, main_only=True) if b[0] == 7] == [
-        [7, "taxon", 400, 0, 300, 300, 0, False],
-        [7, "direct", 500, 0, 200, 200, 0, False],
-        [7, "hidden-direct", 500, 200, 100, 100, 0, False],
+        [7, "taxon", 300, 0, 300, 300, 0, False],
+        [7, "direct", 400, 0, 200, 200, 0, False],
+        [7, "hidden-direct", 400, 200, 100, 100, 0, False],
     ]
 
 
@@ -367,4 +371,4 @@ def test_deep_chain_does_not_recurse(basic):
                      Model.layout(v, n - 1, {columns: 6, width: 600, height: 600, minPx: 2}).boxes.length);
         });
         return out;
-    }""") == [1, 0, 2, 1, 50000, 2]  # the leaf (row n) has no separate direct box
+    }""") == [1, 0, 1, 1, 50000, 2]  # rows n-1 and n hold the same 1 and share one box

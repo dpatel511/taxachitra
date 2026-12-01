@@ -144,6 +144,48 @@ var Model = (function () {
              over: v.over + v.hiddenOver, more: last && v.children.length > 0 };
   }
 
+  // A chain (docs/chain-design.md): v and the rows below it while each has exactly one row
+  // beneath it of the same size and holds nothing of its own (no direct, unaccounted or hidden
+  // count, no mismatch, no warning). Every member then has the same value, so the chain is
+  // drawn as one box without losing a number. Placeholders are never members: they have no value.
+  function chainOf(v) {
+    var out = [v];
+    while (v.children.length === 1 && !v.node.placeholder && !v.children[0].node.placeholder &&
+           v.children[0].size === v.size && !(v.direct > 0) && !(v.hiddenDirect > 0) &&
+           !(v.unaccounted > 0) && !(v.hiddenUnaccounted > 0) && !(v.over > 0) && !(v.hiddenOver > 0) &&
+           !v.warnings.length && !v.hiddenWarnings.length && v.delta === 0) {
+      v = v.children[0];
+      out.push(v);
+    }
+    return out;
+  }
+
+  // The box of v's chain (drawn for its last member), and that member, whose children follow.
+  function place(v, x, y, w, h, lastColumn) {
+    var chain = chainOf(v), end = chain[chain.length - 1], box = nodeBox(end, x, y, w, h, lastColumn);
+    if (chain.length > 1) box.chain = chain.map(function (c) { return c.line; });
+    return { box: box, v: end };
+  }
+
+  // Opening number of columns: from the largest top-level row, follow the largest row beneath
+  // each (chains count as one column) until a row whose largest child holds less than 90% of it,
+  // then show two levels beyond; or until a row with nothing beneath it. Between 6 and 12.
+  function openingColumns(view) {
+    var v = null;
+    view.roots.forEach(function (r) { if (!v || r.size > v.size) v = r; });
+    var col = 0, want = 1;
+    while (v) {
+      var chain = chainOf(v);
+      v = chain[chain.length - 1];
+      if (!v.children.length) { want = col + 1; break; }
+      var big = v.children.reduce(function (a, c) { return c.size > a.size ? c : a; });
+      if (big.size < 0.9 * v.size) { want = col + 3; break; }
+      v = big;
+      col++;
+    }
+    return Math.max(6, Math.min(12, want));
+  }
+
   // Column 0 holds the focused node, or the top-level rows stacked; each later column
   // holds the children of the column before, then a "small" box for children thinner
   // than minPx (with the summed mismatches, whether a direct count is part of the summed
@@ -156,16 +198,18 @@ var Model = (function () {
     var focus = focusLine === null || focusLine === undefined ? null : view.byLine[focusLine];
     var stack = [];
     if (focus) {
-      boxes.push(nodeBox(focus, 0, 0, colW, opts.height, columns === 1));
-      stack.push({ v: focus, y: 0, h: opts.height, depth: 0 });
+      var pf = place(focus, 0, 0, colW, opts.height, columns === 1);
+      boxes.push(pf.box);
+      stack.push({ v: pf.v, y: 0, h: opts.height, depth: 0 });
     } else {
       var total = 0;
       view.roots.forEach(function (r) { total += r.size; });
       var y0 = 0;
       view.roots.forEach(function (r) {
         var h = total > 0 ? opts.height * r.size / total : 0;
-        boxes.push(nodeBox(r, 0, y0, colW, h, columns === 1));
-        stack.push({ v: r, y: y0, h: h, depth: 0 });
+        var pr = place(r, 0, y0, colW, h, columns === 1);
+        boxes.push(pr.box);
+        stack.push({ v: pr.v, y: y0, h: h, depth: 0 });
         y0 += h;
       });
     }
@@ -188,8 +232,9 @@ var Model = (function () {
           small.lines.push(c.line);
           continue;
         }
-        boxes.push(nodeBox(c, x, y, colW, h, d === columns - 1));
-        stack.push({ v: c, y: y, h: h, depth: d });
+        var pc = place(c, x, y, colW, h, d === columns - 1);
+        boxes.push(pc.box);
+        stack.push({ v: pc.v, y: y, h: h, depth: d });
         y += h;
       }
       if (small.count) {
@@ -311,5 +356,6 @@ var Model = (function () {
   }
 
   return { buildTree: buildTree, viewTree: viewTree, size: size, layout: layout, percent: percent,
+           openingColumns: openingColumns,
            cross: cross, distinct: distinct, format: format };
 })();

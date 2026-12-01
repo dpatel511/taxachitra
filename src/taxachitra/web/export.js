@@ -122,6 +122,8 @@ var Export = (function () {
                            (App.data.format === "centrifuge" ? " with rank \"-\" hidden" : " at numbered ranks hidden")
                          : "All ranks shown");
     if (facts.thin) out.push(facts.thin);
+    if (facts.chains) out.push(plural(facts.chains, "run of rows with the same value is", "runs of rows with the same value are") +
+                               " drawn as one box (names joined by \u203a)");
     var sel = svg.querySelector("g.selected[data-kind='taxon']");
     if (sel) {
       var n = tree.byLine[sel.getAttribute("data-line")];
