@@ -1,3 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "taxachitra"
+dynamic = ["version"]
+description = "Check taxonomic profiler reports against their own numbers, and draw them as one interactive offline HTML chart."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "Dev Patel" }]
+keywords = ["metagenomics", "taxonomy", "kraken2", "bracken", "centrifuge", "metaphlan", "krona", "visualisation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/dpatel511/taxachitra"
+Issues = "https://github.com/dpatel511/taxachitra/issues"
+Changelog = "https://github.com/dpatel511/taxachitra/blob/main/CHANGELOG.md"
+
+[project.scripts]
+taxachitra = "taxachitra.cli:main"
+
+[tool.hatch.version]
+path = "src/taxachitra/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/taxachitra"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/taxachitra", "tests", "LICENSE", "README.md", "CHANGELOG.md", "CITATION.cff", "requirements-dev.txt"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

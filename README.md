@@ -2,7 +2,7 @@
 
 Check taxonomic profiler reports against their own numbers, and draw them as one interactive HTML chart that opens without a network connection.
 
-Early and unreleased (version 0.0.0): not on PyPI or Bioconda. Licence: BSD 3-Clause ([LICENSE](LICENSE)).
+Version 0.1.0, alpha: the interface may still change before 1.0 (see [Public interface](#public-interface)). Not yet published on PyPI or Bioconda; install it from this repository as below. Licence: BSD 3-Clause ([LICENSE](LICENSE)). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## What works
 
@@ -20,20 +20,25 @@ Two commands, for Kraken2 reports (six columns, from `--report`; or eight, from 
 
 No count is changed or filled in.
 
-## Run it
+## Install and run
 
-Nothing needs to be installed to run the commands: they use only the Python standard library. Run them from the repository root.
+Python 3.12 or later; no other package is needed. Install the `taxachitra` command from this repository:
 
 ```bash
-PYTHONPATH=src python3 -m taxachitra check --format kraken2 tests/data/synthetic_basic.kreport
-PYTHONPATH=src python3 -m taxachitra chart --format kraken2 -o basic.html tests/data/synthetic_basic.kreport
+python3 -m pip install "git+https://github.com/dpatel511/taxachitra"
 ```
 
-In PowerShell:
+Then, from a clone of the repository (for its test reports):
+
+```bash
+taxachitra check --format kraken2 tests/data/synthetic_basic.kreport
+taxachitra chart --format kraken2 -o basic.html tests/data/synthetic_basic.kreport
+```
+
+Without installing, the same commands run from the repository root as `PYTHONPATH=src python3 -m taxachitra ...`. In PowerShell:
 
 ```powershell
 $env:PYTHONPATH='src'; py -3 -m taxachitra check --format kraken2 tests/data/synthetic_basic.kreport
-$env:PYTHONPATH='src'; py -3 -m taxachitra chart --format kraken2 -o basic.html tests/data/synthetic_basic.kreport
 ```
 
 Each command prints, on stderr:
@@ -87,6 +92,17 @@ A report written by Bracken need not add up: in the sample report shipped with B
 - The header shows the database line, the reads processed and the sample line as written in the file.
 
 Refused: MetaPhlAn's read-statistics table (`estimated_number_of_reads_from_the_clade`) and files without the `#clade_name` column line, which includes MetaPhlAn 2 output.
+
+## Public interface
+
+These are what scripts and pipelines may rely on. Before 1.0 any of them may change; every change is listed in [CHANGELOG.md](CHANGELOG.md).
+
+- The subcommands `check` and `chart`, and the options listed under [Options](#options).
+- Exit statuses: 0 ok, 1 invalid input, 2 usage error, 3 runtime failure.
+- Results on stdout only where asked (`-o -`, `--json -`); diagnostics, warnings and the per-file line accounting on stderr.
+- The `--json` summary, versioned by its `format_version` (now 2), and its problem codes.
+- `taxachitra --version` prints `taxachitra X.Y.Z`.
+- The page is one HTML file with no outside reference, and the same inputs, names and version give a byte-identical file.
 
 ## The chart page
 

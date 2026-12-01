@@ -113,7 +113,7 @@ The example shows one of the 88 problems of Bracken's sample report; real output
 
 ## How it runs for now
 
-There is no package metadata, so no installed command. With `src` on `PYTHONPATH`, it runs as `python -m taxachitra check ...`. `--version` prints `taxachitra 0.0.0`; the value comes from `taxachitra.__version__`, which also fills `tool_version`. `0.0.0` marks an unreleased tool.
+Added 2026-12-01: `pyproject.toml` defines the package and a `taxachitra` command (`taxachitra.cli:main`); with `src` on `PYTHONPATH` it also runs as `python -m taxachitra check ...`. `--version` prints `taxachitra X.Y.Z`; the value comes from `taxachitra.__version__`, which also fills `tool_version` and the package version. It was `0.0.0` until the first release, 0.1.0.
 
 Standard library only (`argparse`, `json`).
 
