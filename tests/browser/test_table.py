@@ -142,12 +142,12 @@ def test_search_filters_and_marks_the_boxes(open_chart):
     assert table_lines(page) == [6, 7, 8]
     marked = page.evaluate("() => Array.from(document.querySelectorAll('#icicle g[data-match]'))"
                            ".map(g => Number(g.dataset.line))")
-    # K-12 (line 8) is one level beyond the six columns, so it has no box.
-    assert sorted(marked) == [6, 7]
-    assert status(page) == [3, 2]
+    # Pseudomonadota (5) and Escherichia (6) share one box (data-line 6), so K-12 (line 8) fits
+    # in the six columns.
+    assert sorted(marked) == [6, 7, 8]
+    assert status(page) == [3, 3]
     text = page.locator("#search-status").inner_text()
-    assert "3 rows match" in text and "2 have a box of their own" in text
-    assert "1 is in the table only" in text
+    assert "3 rows match" in text and "in the table only" not in text
 
 
 def test_search_by_taxid_is_exact(open_chart):
@@ -259,7 +259,8 @@ def test_string_line_numbers_are_numbers(open_chart):
     page = open_chart({"basic.kreport": BASIC})
     page.evaluate("App.set({selectedLine: '5', focusLine: '4'})")
     assert (state(page)["focusLine"], state(page)["selectedLine"]) == (4, 5)
-    assert "selected" in page.locator('#icicle g[data-line="5"][data-kind="taxon"]').get_attribute("class")
+    # Line 5 shares a box with line 6 (one value, one row beneath): that box is the selected one.
+    assert "selected" in page.locator('#icicle g[data-chain="5 6"]').get_attribute("class")
     page.evaluate("App.set({selectedLine: '', focusLine: 'x'})")
     assert (state(page)["focusLine"], state(page)["selectedLine"]) == (None, None)
 

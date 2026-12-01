@@ -6,7 +6,7 @@ var App = (function () {
   var trees = [], taxidLines = [], views = {}, crossRecords = null;
 
   function defaults() {
-    return { focusLine: null, selectedLine: null, mainOnly: false, columns: 6, search: "",
+    return { focusLine: null, selectedLine: null, mainOnly: false, columns: openingColumns(), search: "",
              sortKey: "line", sortDesc: false, tab: "sample", crossSort: "order", crossDesc: false,
              crossDirect: false };
   }
@@ -17,6 +17,13 @@ var App = (function () {
     if (v === null || v === undefined || v === "") return null;
     var n = Number(v);
     return Number.isInteger(n) ? n : null;
+  }
+
+  // Chosen once from the first sample when the page opens (docs/chain-design.md); Reset returns to it.
+  var opening = null;
+  function openingColumns() {
+    if (opening === null) opening = Model.openingColumns(view(0, false));
+    return opening;
   }
 
   function render() {

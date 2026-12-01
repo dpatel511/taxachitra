@@ -135,9 +135,10 @@ def test_search_marks_and_selection_are_in_the_figure(open_chart):
     _, body = download(page, "export-svg")
     root = ET.fromstring(body)
     marks = [p for p in root.iter(SVG_NS + "path") if p.get("data-mark") == "match"]
-    assert len(marks) == page.locator("#icicle path.match-mark").count() == 1
+    # Pseudomonadota and Escherichia share one box, so K-12 (line 8) is drawn and matches too.
+    assert len(marks) == page.locator("#icicle path.match-mark").count() == 2
     cap = joined(body)
-    assert "Search \u201ccoli\u201d: 1 box marked by a bar at its left edge" in cap
+    assert "Search \u201ccoli\u201d: 2 boxes marked by a bar at their left edge" in cap
     assert "Selected (outlined): Escherichia coli (line 7)" in cap
 
 

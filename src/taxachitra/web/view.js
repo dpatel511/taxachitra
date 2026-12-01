@@ -22,7 +22,9 @@ var View = (function () {
   // does-not-add-up sentence is shown, what the box heights stand for (height) and a sentence
   // shown before it (lead). The figure export repeats them in its caption.
   // boxed: the shown rows that have a drawn box of their own or are in a drawn merged box.
-  var facts = { zeroRows: 0, uneven: false, boxed: {}, height: "", lead: "", thin: "" };
+  var facts = { zeroRows: 0, uneven: false, boxed: {}, height: "", lead: "", thin: "", chains: 0, chainNames: {} };
+  var CHAINS = "Rows with the same value, each the only row beneath the one before, are drawn as one box " +
+    "(names joined by \u203a), so a column holds the next split, not the next rank.";
   var UNEVEN = "Where the report does not add up, a box is drawn tall enough to hold its direct count " +
     "and its children; its labels keep the report's numbers.";
   var HEIGHT = "Box height: clade count.";
@@ -313,20 +315,43 @@ var View = (function () {
     return lo ? chars.slice(0, lo).join("") + "…" : "";
   }
 
+  // The view nodes of a drawn chain, first to last (just v when the box is not a chain).
+  function members(b, v) {
+    var out = [v];
+    for (var k = 1; b.chain && k < b.chain.length; k++) out.unshift(out[0].parent);
+    return out;
+  }
+
+  // A chain's name line: every name joined by " › ", or its ends and the number of levels.
+  function chainName(names, room, warn) {
+    var full = names.join(" \u203a ");
+    if (fit(full, room, warn, false)) return full;
+    return names[0] + " \u203a \u2026 \u203a " + names[names.length - 1] + " (" + names.length + " levels)";
+  }
+
   function drawBox(b, v, tree, total, selected, zeroUnder, query) {
-    var kind = b.kind, warn = isWarn(b, v);
+    var kind = b.kind, warn = isWarn(b, v), chain = kind === "taxon" ? members(b, v) : [v];
     // A placeholder is not a report row, so it is never marked as a match.
-    var match = query !== "" && kind === "taxon" && !v.node.placeholder && Tables.matches(v, query);
+    var match = query !== "" && kind === "taxon" && !v.node.placeholder &&
+                chain.some(function (m) { return Tables.matches(m, query); });
     var cls = "box " + kind + (REMAINDER[kind] ? " remainder" : "") + (warn ? " warn" : "") +
       (kind === "taxon" && v.node.placeholder ? " placeholder" : "") +
-      (kind === "taxon" && b.line === selected ? " selected" : "") + (match ? " match" : "");
+      (kind === "taxon" && (b.chain || [b.line]).indexOf(selected) !== -1 ? " selected" : "") + (match ? " match" : "");
     var g = svgEl("g", { "data-line": String(b.line), "data-kind": kind, tabindex: "0", "class": cls });
+    if (b.chain) g.setAttribute("data-chain", b.chain.join(" "));
     if (b.value !== null) g.setAttribute("data-value", String(b.value));  // a placeholder has no value
     if (kind === "taxon" && b.over > 0) g.setAttribute("data-over", String(b.over));
     if (b.more) g.setAttribute("data-more", "true");
     if (match) g.setAttribute("data-match", "true");
     g.style.setProperty("--hue", kind === "small" ? SMALL : hue(tree, b.line));
     var t = texts(b, v, total);
+    if (b.chain) {
+      t[1] = "drawn as one box: rows with the same value, each the only row beneath the one before\n" +
+        chain.map(function (m) {
+          return "  " + m.name + " (rank " + m.rank + ", " + (mpa() ? (m.node.taxid === null ? "no taxid" : "taxid " +
+            m.node.taxid) + ", line " + m.node.fileLine : "taxid " + m.taxid + ", line " + m.line) + ")";
+        }).join("\n") + "\n" + t[1];
+    }
     var zeros = kind === "taxon" ? zeroUnder[b.line] || 0 : 0;
     if (zeros) t[1] += "\n" + zeros + (zeros === 1 ? " row below it has" : " rows below it have") +
       (mpa() ? " a value of 0 and no box" : " a count of 0 and no box");
@@ -344,6 +369,7 @@ var View = (function () {
       var lines = [t[0]], room = b.w - (b.more ? 10 : 0);
       if (t[2] && b.h >= 2 * LINE + 4) lines.push(t[2]);
       // Only a taxon's name may be shortened; the other lines carry a number.
+      if (b.chain) lines[0] = (warn ? "! " : "") + chainName(chain.map(function (m) { return m.name; }), room, warn);
       lines.forEach(function (text, i) {
         var shown = fit(text, room, warn, i === 0 && kind === "taxon");
         if (!shown) return;
@@ -446,11 +472,16 @@ var View = (function () {
     measure.font = "12px " + family;
     measureBold.font = "600 12px " + family;
     var query = state.search.trim();
-    var frag = document.createDocumentFragment(), boxed = {};
+    var frag = document.createDocumentFragment(), boxed = {}, chains = 0, chainNames = {};
     boxes.forEach(function (b) {
       if (!(b.h > 0)) return;
       drawn.push(b);
-      if (b.kind === "taxon") boxed[b.line] = true;
+      if (b.kind === "taxon") (b.chain || [b.line]).forEach(function (l) { boxed[l] = true; });
+      if (b.chain) {
+        chains++;
+        var names = members(b, view.byLine[b.line]).map(function (m) { return m.name; }).join(" \u203a ");
+        b.chain.forEach(function (l) { chainNames[l] = names; });
+      }
       else if (b.kind === "small") b.lines.forEach(function (l) { boxed[l] = true; });
       frag.appendChild(drawBox(b, view.byLine[b.line], tree, s.total, state.selectedLine, zeroUnder, query));
     });
@@ -470,7 +501,8 @@ var View = (function () {
     var note = plain
       ? (lead ? lead + " " : "") + height + (m ? "" : " Unit: " + unit() + ".") +
         (uneven ? " " + (m ? MPA_UNEVEN : UNEVEN) : "") + (m && s.placeholders ? " " + MPA_PLACEHOLDERS : "") +
-        zeroText + " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
+        zeroText + (chains ? " " + CHAINS : "") +
+        " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
       : height + zeroText;
     byId("icicle-note").textContent = note;
     var thin = renderThin(focus ? [] : view.roots.filter(function (r) {
@@ -478,7 +510,8 @@ var View = (function () {
       var b = boxes.filter(function (x) { return x.kind === "taxon" && x.line === r.line; })[0];
       return !b || b.h < THIN;
     }), s.total);
-    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, height: height, lead: lead, thin: thin };
+    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, height: height, lead: lead, thin: thin,
+              chains: chains, chainNames: chainNames };
     if (keep) {
       var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
               svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');
@@ -625,10 +658,15 @@ var View = (function () {
     renderBreadcrumb(view, focus);
     renderIcicle(state, tree, view, focus);
     renderDetails(state, tree, view);
+    // A selected row drawn in one box with others says so.
+    var sel = state.selectedLine === null ? null : facts.chainNames[state.selectedLine];
+    if (sel) byId("details").appendChild(html("p", "Drawn in one box with the rows of the same value: " + sel,
+                                               { "data-field": "chain" }));
   }
 
   return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN, amount: amount,
            mpaUneven: MPA_UNEVEN, mpaPlaceholders: MPA_PLACEHOLDERS,
            facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed,
-                                         height: facts.height, lead: facts.lead, thin: facts.thin }; } };
+                                         height: facts.height, lead: facts.lead, thin: facts.thin,
+                                         chains: facts.chains }; } };
 })();

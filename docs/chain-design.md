@@ -1,6 +1,6 @@
 # Design: rows that repeat their parent's value
 
-Dated 2026-12-01. Status: **proposed**. Related: [chart-design.md](chart-design.md).
+Dated 2026-12-01. Status: **approved and built 2026-12-01** on branch `feat/chains`. Related: [chart-design.md](chart-design.md).
 
 ## Problem
 

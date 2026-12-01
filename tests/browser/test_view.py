@@ -181,7 +181,8 @@ def test_sample_switch_changes_totals_and_keeps_the_focused_taxid(open_chart):
     page.evaluate("App.set({sampleIndex: 1})")
     assert state(page)["focusLine"] is None and state(page)["selectedLine"] is None
     assert page.locator("#sample-select").input_value() == "1"
-    assert sorted(column0_lines(page)) == [1, 2]
+    # root, Bacteria, Pseudomonadota and E. coli all hold 150: one box, drawn for E. coli (line 5).
+    assert sorted(column0_lines(page)) == [1, 5]
 
 
 def test_click_zooms_and_the_breadcrumb_returns(open_chart):
@@ -424,6 +425,8 @@ def test_forty_level_tree(open_chart):
             last.first.click()
     assert column0_lines(page) == [40]
     assert all(w > 0 for w in page.evaluate(widths))
+    # All 40 rows hold 10 with one row beneath each, so they are one box; clicking selects row 40.
+    box(page, 40).click()
     assert field(page, "lineage").inner_text().count(" > ") == 39
 
 
