@@ -2,6 +2,27 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the interface listed under "Public interface" in the README may change in any minor release, and every such change is listed below.
 
+## Unreleased
+
+Fixes from a review of 0.1.0 that ran every command and page state against real and adversarial reports.
+
+### Fixed
+
+- `chart`: when `-o` and `--json` were two spellings of one new file (a case difference on a case-insensitive file system, or a trailing dot on Windows), the JSON summary silently replaced the chart and the exit status was 0. The JSON is now not written, and the exit status is 2.
+- A failed write to standard output (`--json -` into a full disk or a closed pipe) exited with status 120 instead of 3.
+- Kraken2, Bracken, Centrifuge: rows beneath a row rejected as `bad_encoding`, or beneath a row indented by an odd number of spaces, could still be attached to an earlier row, so correct rows got false `clade_mismatch` errors. A rejected row that is too deep no longer leaves the deepest row checked against an incomplete set of children.
+- A count or taxid of thousands of digits no longer gives Python's own error text, and a percentage too large to read is rejected.
+- MetaPhlAn: a file starting with a byte order mark was reported as missing its column line; a profile with both `UNKNOWN` and `UNCLASSIFIED` rows was accepted and only one of them was shown as unclassified.
+- Chart page: a MetaPhlAn row could be drawn in one box with its only child although their values differ by rounding, so its own value appeared nowhere. Runs are now merged only when values are equal, and the tooltip and details give every merged row's value.
+- Chart page: a top-level row that starts a merged run was called "too thin to see" in the page and in the figure caption; the caption's "Selected" line named the run's last row instead of the selected one; the search status undercounted rows inside merged boxes; the cross-sample search missed a MetaPhlAn taxid listed only by a later sample; two samples whose names make the same safe file name got the same export file name.
+
+### Changed
+
+- New problem codes: `byte_order_mark` and `duplicate_unclassified` (MetaPhlAn, errors).
+- A taxid above 2^63 − 1 is rejected as `bad_number`, like a count.
+- An empty `-o` or `--json` path, or one in a directory that does not exist, is a usage error (status 2) found before any report is read; it was status 3 after reading them.
+- The search status says "have a box" instead of "have a box of their own".
+
 ## 0.1.0 (2026-12-01)
 
 First release.

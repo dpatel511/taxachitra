@@ -180,18 +180,19 @@ var Tables = (function () {
     });
   }
 
-  // The sentence beside the search: how many rows match, and how many of those have a box
-  // of their own in the chart now, so that a match without a box is not read as absent.
-  function renderStatus(state, n) {
-    var box = byId("search-status");
+  // The sentence beside the search: how many rows match, and how many of those are in a taxon
+  // box in the chart now (rows drawn as one box each count), so that a match without a box is
+  // not read as absent.
+  function renderStatus(state, rows) {
+    var box = byId("search-status"), n = rows.length;
     while (box.firstChild) box.removeChild(box.firstChild);
     if (!state.search.trim()) return;
     if (!n) {
       box.textContent = "No row of this report matches.";
       return;
     }
-    // Drawn taxon boxes only (one per row at most), so this is bounded by the chart, not the report.
-    var boxed = document.querySelectorAll('#icicle g[data-kind="taxon"][data-match]').length;
+    var inTaxon = View.facts().inTaxon, boxed = 0;
+    for (var i = 0; i < n; i++) if (inTaxon[rows[i].line]) boxed++;
     function count(id, v) {
       var s = document.createElement("span");
       s.id = id;
@@ -202,7 +203,7 @@ var Tables = (function () {
     count("match-count", n);
     box.appendChild(document.createTextNode((n === 1 ? " row matches; " : " rows match; ")));
     count("match-boxed", boxed);
-    box.appendChild(document.createTextNode((boxed === 1 ? " has a box of its own" : " have a box of their own") +
+    box.appendChild(document.createTextNode((boxed === 1 ? " has a box" : " have a box") +
       " in the chart" + (boxed ? ", marked by a bar at the left edge." : ".")));
     var rest = n - boxed;
     if (rest) box.appendChild(document.createTextNode(" " + View.num(rest) + (rest === 1 ? " is" : " are") +
@@ -302,7 +303,7 @@ var Tables = (function () {
       : "All " + View.num(all) + " rows of the report, whatever the chart shows" +
         (state.sortKey === "line" && !state.sortDesc ? ", in report order." : ".") +
         " Select a row to zoom the chart to it." + placeholderNote(s);
-    renderStatus(state, n);
+    renderStatus(state, sampleBody.items);
     drawWindow();
   }
 
@@ -411,13 +412,15 @@ var Tables = (function () {
     return crossShown.sorted;
   }
 
-  // The search rule of the sample table, over every variant name and the taxid.
+  // The search rule of the sample table, over every variant name and every variant taxid (a
+  // MetaPhlAn clade can have another taxid in another sample).
   function crossFiltered(state) {
     var rows = crossSorted(state.crossSort, state.crossDesc), q = state.search.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter(function (r) {
-      var low = crossShown.lower.get(r);
-      for (var k = 0; k < low.length; k++) if (test(q, r.taxid, low[k])) return true;
+      var low = crossShown.lower.get(r), k;
+      for (k = 0; k < low.length; k++) if (test(q, null, low[k])) return true;
+      for (k = 0; k < r.variants.length; k++) if (test(q, r.variants[k].taxid, "")) return true;
       return false;
     });
   }

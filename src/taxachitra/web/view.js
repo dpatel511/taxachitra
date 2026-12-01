@@ -22,7 +22,7 @@ var View = (function () {
   // does-not-add-up sentence is shown, what the box heights stand for (height) and a sentence
   // shown before it (lead). The figure export repeats them in its caption.
   // boxed: the shown rows that have a drawn box of their own or are in a drawn merged box.
-  var facts = { zeroRows: 0, uneven: false, boxed: {}, height: "", lead: "", thin: "", chains: 0, chainNames: {} };
+  var facts = { zeroRows: 0, uneven: false, boxed: {}, inTaxon: {}, height: "", lead: "", thin: "", chains: 0, chainNames: {} };
   var CHAINS = "Rows with the same value, each the only row beneath the one before, are drawn as one box " +
     "(names joined by \u203a), so a column holds the next split, not the next rank.";
   var UNEVEN = "Where the report does not add up, a box is drawn tall enough to hold its direct count " +
@@ -327,6 +327,9 @@ var View = (function () {
     return out;
   }
 
+  // The value of a chain member: as written in a MetaPhlAn file, else its clade count and unit.
+  function memberValue(m) { return mpa() ? m.node.text + "%" : num(m.clade) + " " + unit(); }
+
   // A chain's name line: every name joined by " › ", or its ends and the number of levels.
   function chainName(names, room, warn) {
     var full = names.join(" \u203a ");
@@ -354,7 +357,7 @@ var View = (function () {
       t[1] = "drawn as one box: rows with the same value, each the only row beneath the one before\n" +
         chain.map(function (m) {
           return "  " + m.name + " (rank " + m.rank + ", " + (mpa() ? (m.node.taxid === null ? "no taxid" : "taxid " +
-            m.node.taxid) + ", line " + m.node.fileLine : "taxid " + m.taxid + ", line " + m.line) + ")";
+            m.node.taxid) + ", line " + m.node.fileLine : "taxid " + m.taxid + ", line " + m.line) + "): " + memberValue(m);
         }).join("\n") + "\n" + t[1];
     }
     var zeros = kind === "taxon" ? zeroUnder[b.line] || 0 : 0;
@@ -477,14 +480,18 @@ var View = (function () {
     measure.font = "12px " + family;
     measureBold.font = "600 12px " + family;
     var query = state.search.trim();
-    var frag = document.createDocumentFragment(), boxed = {}, chains = 0, chainNames = {};
+    // inTaxon: the rows in a drawn taxon box, every chain member included (boxed also holds the
+    // rows merged into a smaller-taxa box).
+    var frag = document.createDocumentFragment(), boxed = {}, inTaxon = {}, chains = 0, chainNames = {};
     boxes.forEach(function (b) {
       if (!(b.h > 0)) return;
       drawn.push(b);
-      if (b.kind === "taxon") (b.chain || [b.line]).forEach(function (l) { boxed[l] = true; });
+      if (b.kind === "taxon") (b.chain || [b.line]).forEach(function (l) { boxed[l] = true; inTaxon[l] = true; });
       if (b.chain) {
         chains++;
-        var names = members(b, view.byLine[b.line]).map(function (m) { return m.name; }).join(" \u203a ");
+        var names = members(b, view.byLine[b.line]).map(function (m) {
+          return m.name + " (" + memberValue(m) + ")";
+        }).join(" \u203a ");
         b.chain.forEach(function (l) { chainNames[l] = names; });
       }
       else if (b.kind === "small") b.lines.forEach(function (l) { boxed[l] = true; });
@@ -510,13 +517,14 @@ var View = (function () {
         " Click a box, or press Enter on it, to zoom; arrow keys move between boxes."
       : height + zeroText;
     byId("icicle-note").textContent = note;
+    // A chain's box carries its last member's line; a top-level row is the first member of its box.
     var thin = renderThin(focus ? [] : view.roots.filter(function (r) {
       if (!(r.size > 0)) return false;
-      var b = boxes.filter(function (x) { return x.kind === "taxon" && x.line === r.line; })[0];
+      var b = boxes.filter(function (x) { return x.kind === "taxon" && (x.chain ? x.chain[0] : x.line) === r.line; })[0];
       return !b || b.h < THIN;
     }), s.total);
-    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, height: height, lead: lead, thin: thin,
-              chains: chains, chainNames: chainNames };
+    facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, inTaxon: inTaxon, height: height, lead: lead,
+              thin: thin, chains: chains, chainNames: chainNames };
     if (keep) {
       var g = svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="' + keep[1] + '"]') ||
               svg.querySelector('g[data-line="' + keep[0] + '"][data-kind="taxon"]');
@@ -672,6 +680,6 @@ var View = (function () {
   return { render: render, neighbour: neighbour, units: UNITS, num: num, pct: pct, uneven: UNEVEN, amount: amount,
            mpaUneven: MPA_UNEVEN, mpaPlaceholders: MPA_PLACEHOLDERS,
            facts: function () { return { zeroRows: facts.zeroRows, uneven: facts.uneven, boxed: facts.boxed,
-                                         height: facts.height, lead: facts.lead, thin: facts.thin,
+                                         inTaxon: facts.inTaxon, height: facts.height, lead: facts.lead, thin: facts.thin,
                                          chains: facts.chains }; } };
 })();

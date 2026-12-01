@@ -211,7 +211,15 @@ def test_json_refuses_a_fifo(tmp_path):
     assert fifo.is_fifo()
 
 
-def test_json_into_missing_directory(tmp_path):
+@pytest.mark.parametrize("dest, fragment", [("", "--json is empty"), ("{nodir}", "--json: no such directory")],
+                         ids=["empty", "no-dir"])
+def test_json_target_is_validated_before_reading(tmp_path, capsys, monkeypatch, dest, fragment):
+    def boom(*a, **k):
+        raise AssertionError("a report was read")
+    monkeypatch.setattr("taxachitra.cli.read_report", boom)
     p = report(tmp_path, "good", GOOD)
-    assert main(["check", "--format", "kraken2", "--json", str(tmp_path / "no" / "s.json"), p]) == 3
-    assert not (tmp_path / "no").exists()
+    dest = dest.format(nodir=str(tmp_path / "no" / "s.json"))
+    assert refused(["check", "--format", "kraken2", "--json", dest, p]) == 2
+    streams = capsys.readouterr()
+    assert streams.out == "" and "usage:" in streams.err and fragment in streams.err
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["good"]

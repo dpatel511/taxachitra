@@ -124,9 +124,9 @@ var Export = (function () {
     if (facts.thin) out.push(facts.thin);
     if (facts.chains) out.push(plural(facts.chains, "run of rows with the same value is", "runs of rows with the same value are") +
                                " drawn as one box (names joined by \u203a)");
-    var sel = svg.querySelector("g.selected[data-kind='taxon']");
-    if (sel) {
-      var n = tree.byLine[sel.getAttribute("data-line")];
+    // The outlined box may be a chain's, which carries its last member's line; name the selected row.
+    if (st.selectedLine !== null && svg.querySelector("g.selected[data-kind='taxon']")) {
+      var n = tree.byLine[st.selectedLine];
       out.push("Selected (outlined): " + n.name + (n.placeholder ? " (no row in this file)" : " (line " + n.fileLine + ")"));
     }
     var marked = svg.querySelectorAll("g[data-match]").length;
@@ -325,10 +325,25 @@ var Export = (function () {
     return s || fallback;
   }
 
-  function sampleBase() {
-    var i = App.state().sampleIndex;
-    return safeName(App.data.samples[i].name, "sample" + (i + 1));
+  // The safe names of every sample, made distinct: a name shared by two samples gets each one's
+  // number appended, again while any is still shared (a third sample may be named "a_b_1").
+  // Each sample only ever appends its own number, so this ends.
+  function sampleBases() {
+    var bases = App.data.samples.map(function (s, i) { return safeName(s.name, "sample" + (i + 1)); }), shared = true;
+    while (shared) {
+      var seen = new Map();
+      bases.forEach(function (b) { seen.set(b, (seen.get(b) || 0) + 1); });
+      shared = false;
+      bases = bases.map(function (b, i) {
+        if (seen.get(b) < 2) return b;
+        shared = true;
+        return b + "_" + (i + 1);
+      });
+    }
+    return bases;
   }
+
+  function sampleBase() { return sampleBases()[App.state().sampleIndex]; }
 
   function status(text) { byId("export-status").textContent = text; }
 

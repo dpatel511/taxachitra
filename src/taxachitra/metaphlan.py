@@ -118,6 +118,11 @@ def parse_profile(lines: Iterable[str]) -> Profile:
     for line_no, raw in enumerate(lines, start=1):
         prof.lines_total += 1
         line = raw.rstrip("\r\n")
+        if line_no == 1 and line.startswith("\ufeff"):
+            # Reported, then read as if absent, so that it is not also a missing header.
+            _problem(prof, line_no, "byte_order_mark",
+                     "the file starts with a byte order mark (U+FEFF), which MetaPhlAn does not write")
+            line = line[1:]
         if any("\udc80" <= c <= "\udcff" for c in line):  # surrogateescape'd byte
             _problem(prof, line_no, "bad_encoding", "line is not valid UTF-8")
             prof.lines_rejected += 1
@@ -203,10 +208,14 @@ def _add_row(prof: Profile, line: str, line_no: int, columns: list[str]) -> bool
         if not all(m and m.group(1) in RANKS for m in matches):
             _problem(prof, line_no, "bad_clade_name", f"{clade!r} is not a '|'-joined path of x__name parts")
             return False
+        if len(parts) > len(RANKS):
+            _problem(prof, line_no, "bad_rank_order",
+                     f"{clade!r} has {len(parts)} levels; at most {len(RANKS)} ({RANKS[0]}__ to {RANKS[-1]}__)")
+            return False
         for depth, m in enumerate(matches):
-            if depth >= len(RANKS) or m.group(1) != RANKS[depth] or not m.group(2):
+            if m.group(1) != RANKS[depth] or not m.group(2):
                 _problem(prof, line_no, "bad_rank_order",
-                         f"part {depth + 1} of {clade!r} must be a non-empty {RANKS[min(depth, 7)]}__ name")
+                         f"part {depth + 1} of {clade!r} must be a non-empty {RANKS[depth]}__ name")
                 return False
         ids = taxid_path.split("|")
         if len(ids) != len(parts) or not all(_TAXID_RE.match(i) for i in ids):
@@ -225,6 +234,13 @@ def _add_row(prof: Profile, line: str, line_no: int, columns: list[str]) -> bool
         _problem(prof, line_no, "duplicate_clade",
                  f"{clade!r} already seen on line {prof.by_key[clade].line_no}")
         return False
+    if rank == "U":
+        other = next((prof.by_key[u] for u in UNCLASSIFIED_NAMES if u in prof.by_key), None)
+        if other is not None:
+            _problem(prof, line_no, "duplicate_unclassified",
+                     f"{clade} on line {line_no} and {other.key} on line {other.line_no}: "
+                     "a profile has one unclassified row")
+            return False
     node = MpaNode(clade, name, rank, line_no, None, text, taxid, taxid_path, extra, exact=exact)
     prof.nodes.append(node)
     prof.by_key[clade] = node

@@ -247,6 +247,61 @@ def test_non_utf8_line_is_rejected_not_raised():
     assert codes(prof) == ["bad_encoding"] and accounted(prof)
 
 
+BOM = chr(0xFEFF)
+
+
+def test_byte_order_mark_is_one_error_and_the_file_is_read_without_it(tmp_path):
+    path = tmp_path / "bom.metaphlan"
+    path.write_bytes(b"\xef\xbb\xbf" + BASIC.read_bytes())
+    prof = read_profile(path)
+    plain = read_profile(BASIC)
+    assert [(p.line_no, p.code, p.severity) for p in prof.errors] == [(1, "byte_order_mark", "error")]
+    assert "byte order mark" in prof.errors[0].message
+    assert prof.database == "#mpa_vTest_202611"
+    assert [p for p in prof.problems if p.code != "byte_order_mark"] == plain.problems
+    assert [(n.key, n.value, n.status) for n in prof.nodes] == [(n.key, n.value, n.status) for n in plain.nodes]
+    assert (prof.lines_header, prof.lines_used, prof.lines_rejected) == (4, 8, 0) and accounted(prof)
+
+
+def test_byte_order_mark_before_the_column_line():
+    prof = parse_profile([BOM + COLUMNS + "\n", "k__A\t1\t100.0\t\n"])
+    assert [(p.line_no, p.code) for p in prof.errors] == [(1, "byte_order_mark")]
+    assert prof.by_key["k__A"].value == 1000 and accounted(prof)
+
+
+def test_byte_order_mark_before_a_data_row_without_header():
+    prof = parse_profile([BOM + "k__A\t1\t100.0\t\n"])
+    assert codes(prof) == ["byte_order_mark", "missing_header"]
+
+
+def test_byte_order_mark_after_line_1_is_not_stripped():
+    prof = profile(("k__A", "1", "100.0"), BOM + "k__B\t2\t1.0\t")
+    assert codes(prof) == ["bad_clade_name"]
+
+
+def test_unknown_and_unclassified_rows_together_are_an_error():
+    prof = profile(("UNKNOWN", "-1", "10.0"), ("k__A", "1", "80.0"), ("UNCLASSIFIED", "-1", "10.0"))
+    assert codes(prof) == ["duplicate_unclassified"] and not prof.ok
+    [error] = prof.errors
+    assert error.line_no == 6 and "line 4" in error.message and "line 6" in error.message
+    assert "UNKNOWN" in error.message and "UNCLASSIFIED" in error.message
+    assert prof.lines_rejected == 1 and accounted(prof)
+    assert prof.unclassified.key == "UNKNOWN"
+
+
+def test_same_unclassified_spelling_twice_stays_duplicate_clade():
+    prof = profile(("UNKNOWN", "-1", "10.0"), ("k__A", "1", "90.0"), ("UNKNOWN", "-1", "10.0"))
+    assert codes(prof) == ["duplicate_clade"]
+
+
+def test_too_many_levels_says_so():
+    clade = "k__A|p__B|c__C|o__D|f__E|g__F|s__G|t__H|k__I"
+    prof = profile((clade, "1|2|3|4|5|6|7|8|9", "1.0"))
+    [error] = [p for p in prof.errors if p.code == "bad_rank_order"]
+    assert "9 levels" in error.message and "at most 8" in error.message
+    assert "part 9" not in error.message
+
+
 def test_other_headers_are_kept():
     prof = profile(("k__A", "1", "100.0"),
                    header=("#mpa_vTest", "#/usr/bin/metaphlan in.fq", "#SampleID\tsyn", COLUMNS))

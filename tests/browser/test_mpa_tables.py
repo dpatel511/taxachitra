@@ -95,6 +95,15 @@ def test_cross_search(two):
     assert two.locator("#cross-match").get_attribute("data-value") == "2"
 
 
+def test_cross_search_finds_a_taxid_only_a_later_sample_lists(two):
+    # p__Bacteroidetes is 976 in the first sample and 999 in the second.
+    for query in ("976", "999"):
+        two.evaluate("q => App.set({search: q})", query)
+        assert two.locator("#cross-match").get_attribute("data-value") == "1", query
+        assert two.locator("#cross tr[data-key]").evaluate_all("rs => rs.map(r => r.dataset.key)") == [
+            "k__Bacteria|p__Bacteroidetes"], query
+
+
 def test_sample_tsv(basic):
     lines = basic.evaluate("Export.sampleTsv()").split("\n")
     assert lines[0] == "clade_name\trank\ttaxid\trelative_abundance\tline\tunit"

@@ -464,3 +464,14 @@ def test_file_names_are_safe_and_differ(open_chart, sample):
         assert not n.startswith(".") and not n.startswith("-")
     assert len(set(names)) == 3
     assert [n.rsplit(".", 1)[1] for n in names] == ["svg", "png", "tsv"]
+
+
+def test_samples_whose_names_map_to_one_safe_name_get_different_file_names(open_chart):
+    # "a b" and "a_b" both become a_b; a third sample is literally a_b_1.
+    page = open_chart({"1.kreport": BASIC, "2.kreport": BASIC, "3.kreport": BASIC}, names=["a b", "a_b", "a_b_1"])
+    names = []
+    for i in range(3):
+        page.select_option("#sample-select", str(i))
+        names += [download(page, b)[0] for b in ("export-svg", "export-png", "export-tsv")]
+    assert all(SAFE_NAME.match(n) for n in names), names
+    assert len(set(names)) == 9, names
