@@ -95,6 +95,42 @@ def test_all_files_processed_highest_status_wins(tmp_path, capsys):
     assert f"{bad}: invalid;" in err and f"{good}: ok;" in err
 
 
+@pytest.mark.parametrize("command", ["check", "chart"])
+def test_directory_input_reports_a_portable_unreadable_error(command, tmp_path):
+    directory = tmp_path / "reports"
+    directory.mkdir()
+    chart = tmp_path / "chart.html"
+    output = ["-o", str(chart)] if command == "chart" else []
+    result = run_module(command, "--format", "kraken2", "--json", "-", *output, str(directory))
+    message = "is a directory, not a file"
+
+    assert result.returncode == 3
+    assert result.stderr == f"{directory}: error unreadable: {message}\n"
+    entry, = json.loads(result.stdout)["inputs"]
+    assert entry["status"] == "unreadable"
+    assert entry["problems"] == [
+        {"line": None, "severity": "error", "code": "unreadable", "delta": None, "message": message},
+    ]
+    assert not chart.exists()
+
+
+@pytest.mark.parametrize("directory", [True, False])
+def test_permission_error_only_reports_a_directory_if_the_path_is_one(directory, tmp_path, monkeypatch, capsys):
+    path = tmp_path / "input"
+    if directory:
+        path.mkdir()
+    else:
+        path.touch()
+
+    def deny_read(*args, **kwargs):
+        raise PermissionError("test permission error")
+
+    monkeypatch.setattr("taxachitra.cli.read_report", deny_read)
+    assert main(["check", "--format", "kraken2", str(path)]) == 3
+    message = "is a directory, not a file" if directory else "test permission error"
+    assert capsys.readouterr().err == f"{path}: error unreadable: {message}\n"
+
+
 def test_utf8_bom_is_reported_not_accepted(tmp_path, capsys):
     p = report(tmp_path, "bom", "\ufeff" + GOOD)
     assert main(["check", "--format", "kraken2", p]) == 1
