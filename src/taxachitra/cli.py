@@ -234,8 +234,12 @@ def _check_file(path: str, fmt: str) -> tuple[dict, Optional[Union[Report, Profi
         rep = (read_profile(path) if fmt == "metaphlan"
                else read_report(path, bracken=fmt == "bracken", centrifuge=fmt == "centrifuge"))
     except OSError as exc:
+        # Windows can refuse an attempt to open a directory with PermissionError.
+        is_directory = isinstance(exc, IsADirectoryError) or (
+            isinstance(exc, PermissionError) and os.path.isdir(path))
+        message = "is a directory, not a file" if is_directory else str(exc)
         problem = {"line": None, "severity": "error", "code": "unreadable",
-                   "delta": None, "message": str(exc)}
+                   "delta": None, "message": message}
         return {"path": path, "format": fmt, "unit": UNITS[fmt], "status": "unreadable", "lines": None,
                 "total": None, "unclassified": None, "errors": 1, "warnings": 0,
                 "problems": [problem]}, None
