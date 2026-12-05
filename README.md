@@ -144,6 +144,8 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 
 ## Measurements
 
+Compared with the nf-core/taxprofiler chart path (KrakenTools 1.2.1 `kreport2krona.py`, then Krona 2.8.1 `ktImportText`) on 13 reports, 2026-12-02 ([docs/research.md](docs/research.md), section 11): for the 6 Kraken2, 2 Centrifuge and 2 synthetic reports both give the report's own total; for 3 Bracken reports the Krona chart lost 176, 45 and all 44,576 reads, because only direct counts reach it, while taxachitra shows each report's totals and states each difference as a warning.
+
 Measured 2026-11-28 at commit `b89570d` with `tests/measure_chart.py` on synthetic Kraken2 reports (a complete tree with branching 5; the script's docstring gives the shape and what each timing includes). The 50-sample input lists the same 5,000 taxids, with the same names, in every sample, so no taxid is flagged; only the counts differ. Each value is the median of 5 runs, with the range. One machine: Intel Core i5-13500H (12 cores, 16 threads), 15.7 GiB RAM, SSD, Windows 11 (10.0.26200), Python 3.13.14, Playwright 1.65.2, Chromium headless shell 159.0.8154.6.
 
 ```powershell
