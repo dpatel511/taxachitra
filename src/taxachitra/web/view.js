@@ -169,12 +169,21 @@ var View = (function () {
     }
     source.textContent = said.join("; ");
     source.hidden = !said.length;
-    var dbs = [];
-    if (m) data.samples.forEach(function (x) { if (x.database && dbs.indexOf(x.database) === -1) dbs.push(x.database); });
+    var dbs = [], missingDatabase = [], dbMessages = [];
+    if (m) data.samples.forEach(function (x) {
+      if (!x.database) missingDatabase.push(x.name);
+      else if (dbs.indexOf(x.database) === -1) dbs.push(x.database);
+    });
+    if (dbs.length > 1) {
+      dbMessages.push("These samples were profiled against different databases (" + dbs.join("; ") +
+        "); clade names may not correspond between them.");
+    }
+    if (dbs.length && missingDatabase.length) {
+      dbMessages.push("No database line was found for " + missingDatabase.join(", ") + ".");
+    }
     var dbWarning = byId("db-warning");
-    dbWarning.textContent = dbs.length > 1 ? "These samples were profiled against different databases (" + dbs.join("; ") +
-      "); clade names may not correspond between them." : "";
-    dbWarning.hidden = dbs.length < 2;
+    dbWarning.textContent = dbMessages.join(" ");
+    dbWarning.hidden = !dbMessages.length;
     if (m) byId("pct-note").textContent = MPA_NOTE;
     byId("main-ranks-label").hidden = m;
     byId("hidden-count").hidden = m;
