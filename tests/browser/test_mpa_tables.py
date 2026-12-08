@@ -12,6 +12,7 @@ pytest.importorskip("playwright.sync_api")
 
 DATA = Path(__file__).parents[1] / "data"
 BASIC = (DATA / "synthetic_basic.metaphlan").read_text(encoding="utf-8")
+WITHOUT_DATABASE = BASIC.split("\n", 1)[1]
 COLUMNS = "#clade_name\tNCBI_tax_id\trelative_abundance\tadditional_species\n"
 # A second sample from another database: Firmicutes renamed Bacillota, Bacteroidetes with
 # another taxid, and Euryarchaeota listed where the first sample has no row for it.
@@ -88,6 +89,32 @@ def test_cross_table_joins_on_clade_name(two):
 def test_databases_differ_warning(two):
     warning = two.locator("#db-warning").inner_text()
     assert "#mpa_vTest_202611" in warning and "#mpa_vOther_202403" in warning
+
+
+@pytest.mark.parametrize(
+    ("known_profiles", "missing_names"),
+    [
+        pytest.param([BASIC], ["sample A"], id="one-known-database"),
+        pytest.param([BASIC, OTHER], ["sample A", "sample B"], id="different-known-databases"),
+    ],
+)
+def test_missing_database_warning(open_chart, known_profiles, missing_names):
+    profiles = [WITHOUT_DATABASE] * len(missing_names) + known_profiles
+    inputs = {f"report-{i}.metaphlan": profile for i, profile in enumerate(profiles)}
+    names = missing_names + [f"known-{i}" for i in range(len(known_profiles))]
+    page = open_chart(inputs, fmt="metaphlan", names=names)
+    warning = page.locator("#db-warning")
+    assert warning.is_visible()
+    text = warning.inner_text()
+    assert "No database line was found for " + ", ".join(missing_names) + "." in text
+    assert "known-" not in text
+    assert ("different databases" in text) == (len(known_profiles) > 1)
+
+
+@pytest.mark.parametrize("profile", [BASIC, WITHOUT_DATABASE], ids=["same-database", "all-unknown"])
+def test_database_warning_hidden_without_mixed_input(open_chart, profile):
+    page = open_chart({"a.metaphlan": profile, "b.metaphlan": profile}, fmt="metaphlan")
+    assert page.locator("#db-warning").is_hidden()
 
 
 def test_cross_search(two):
