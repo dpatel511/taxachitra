@@ -172,11 +172,11 @@ def _read_headers(prof: Profile, headers: list[tuple[int, str]]) -> Optional[lis
         _problem(prof, line_no, "unsupported_table",
                  f"columns {columns!r} are not supported; expected {COLUMNS + [OPTIONAL_COLUMN]!r}")
         return None
-    for i, (h_line, h) in enumerate(headers):
+    for i, (_, h) in enumerate(headers):
         reads = _READS_RE.match(h)
         if i == column_at:
             continue
-        if h_line == 1 and h.startswith("#mpa_"):
+        if i == 0 and h.startswith("#mpa_"):
             prof.database = h
         elif reads:
             prof.reads_processed = reads.group(1)
