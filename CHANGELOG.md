@@ -2,6 +2,24 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the interface listed under "Public interface" in the README may change in any minor release, and every such change is listed below.
 
+## 0.1.2 (2026-12-16)
+
+Fixes from a review of 0.1.1. The interface is unchanged: no new flag, problem code or JSON field, and every exit status is as before.
+
+### Fixed
+
+- MetaPhlAn: the database line (`#mpa_…`) was not recognised when blank lines came before it, so the JSON summary gave `database` as null and the chart named no database (#37).
+- Kraken2, Bracken, Centrifuge: a rejected first row still set the report's field count, so when it had 8 fields every valid 6-field row was rejected as `field_count`. The count now comes from the first accepted row, and the message says so (#38).
+- A directory given as input was reported as "Permission denied" on Windows; it is now "is a directory, not a file" on every system (`unreadable`, status 3, as before) (#39).
+- `chart`: a directory path ending in a separator (`reports/`) gave "a sample name is empty"; the message now names the path and says it is a directory (status 2, as before) (#55).
+- Chart page: when only some MetaPhlAn samples had a database line, no warning was shown; the page now names the samples without one (#52).
+
+### Documentation
+
+- README and docs/research.md: a comparison with the nf-core/taxprofiler chart path (KrakenTools `kreport2krona.py`, then Krona `ktImportText`) on 13 reports.
+
+Thanks to @PandaHUN777 (#39), @maoji-y (#52) and @AyushPaul26 (#55) for their fixes.
+
 ## 0.1.1 (2026-12-02)
 
 Fixes from a review of 0.1.0 that ran every command and page state against real and adversarial reports.
