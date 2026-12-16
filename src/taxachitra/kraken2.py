@@ -45,6 +45,8 @@ MAX_COUNT = 2**63 - 1  # no real read count is larger; also keeps float arithmet
 # surrounding spaces, nan, inf, exponents and digits of other scripts.
 DIGITS_RE = re.compile(r"[0-9]+")
 PCT_RE = re.compile(r" *[0-9]+(\.[0-9]+)?")
+# A byte that is not valid UTF-8, as decoded with errors="surrogateescape".
+BAD_BYTE_RE = re.compile(r"[\udc80-\udcff]")
 
 
 @dataclass
@@ -115,7 +117,7 @@ def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool =
         # The indentation is plain spaces, readable even when the name holds a bad byte.
         indent = _row_indent(line, rep)
         depth = indent // 2 if indent is not None and indent % 2 == 0 else None
-        bad_encoding = any("\udc80" <= c <= "\udcff" for c in line)  # surrogateescape'd byte
+        bad_encoding = BAD_BYTE_RE.search(line) is not None
         if barrier is not None and depth is not None:
             if depth > barrier[0]:
                 if bad_encoding:

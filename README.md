@@ -146,6 +146,21 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 
 Compared with the nf-core/taxprofiler chart path (KrakenTools 1.2.1 `kreport2krona.py`, then Krona 2.8.1 `ktImportText`) on 13 reports, 2026-12-02 ([docs/research.md](docs/research.md), section 11): for the 6 Kraken2, 2 Centrifuge and 2 synthetic reports both give the report's own total; for 3 Bracken reports the Krona chart lost 176, 45 and all 44,576 reads, because only direct counts reach it, while taxachitra shows each report's totals and states each difference as a warning.
 
+Writing large inputs, measured 2026-12-16 with [docs/audits/measure_many_samples.py](docs/audits/measure_many_samples.py) on synthetic Kraken2 reports of the shape described below, the same taxids in every sample. Before: `main` at `f48f3dd` (0.1.2); after: the same with one pattern search per line for bytes that are not valid UTF-8 (issue #40). Each run was pinned to one performance core at high priority, before and after alternating, 3 rounds; the time is inside `main()`, as the median with the range. Unpinned, one run of the same input took between 14 and 34 s. Same machine as below, Python 3.13.14. Before and after wrote byte-identical charts.
+
+```powershell
+cmd /c 'start "" /b /wait /high /affinity 3 .venv\Scripts\python.exe docs\audits\measure_many_samples.py WORK --runs 1'
+```
+
+| Input | Input size | HTML file | Writing, before | Writing, after | Writer peak working set |
+|---|---|---|---|---|---|
+| 1 sample x 200,000 rows | 9.4 MiB | 9.3 MiB | 2.81 s (2.47-2.99) | 1.93 s (1.81-1.97) | 183 MiB |
+| 1 sample x 1,000,000 rows | 50.1 MiB | 48.3 MiB | 14.97 s (13.23-17.06) | 11.24 s (9.55-12.62) | 830-831 MiB |
+| 50 samples x 20,000 rows | 41.5 MiB | 41.9 MiB | 13.57 s (13.24-17.88) | 10.37 s (9.60-11.32) | 759-772 MiB |
+| 200 samples x 5,000 rows | 38.8 MiB | 39.4 MiB | 14.27 s (12.38-14.43) | 11.31 s (10.80-12.01) | 750-767 MiB |
+
+The writing time follows the total number of rows, not the number of samples: 1,000,000 rows take about the same time as one sample, 50 or 200. Peak memory also follows the rows (about 75 to 92 MiB per 100,000 rows) and did not change.
+
 Measured 2026-11-28 at commit `b89570d` with `tests/measure_chart.py` on synthetic Kraken2 reports (a complete tree with branching 5; the script's docstring gives the shape and what each timing includes). The 50-sample input lists the same 5,000 taxids, with the same names, in every sample, so no taxid is flagged; only the counts differ. Each value is the median of 5 runs, with the range. One machine: Intel Core i5-13500H (12 cores, 16 threads), 15.7 GiB RAM, SSD, Windows 11 (10.0.26200), Python 3.13.14, Playwright 1.65.2, Chromium headless shell 159.0.8154.6.
 
 ```powershell
