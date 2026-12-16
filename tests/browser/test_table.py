@@ -409,6 +409,10 @@ def test_a_focused_row_near_the_end_keeps_the_table_in_place(open_chart, n):
     page.set_viewport_size({"width": 1100, "height": 700})
     press(page, "Shift")
     assert (focused_line(page), wrap_top(page)) == (row - 1, end)
+    # The smaller window can leave the middle of the table below it; WebKit on Linux then sends
+    # the wheel to the document, not the table. Bring the table into view first.
+    page.locator("#rows-wrap").scroll_into_view_if_needed()
+    assert wrap_top(page) == end
     box = page.locator("#rows-wrap").bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.wheel(0, -120)

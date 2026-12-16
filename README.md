@@ -139,8 +139,8 @@ Percentages are computed from the counts (clade count over the sum of the top-le
 - MetaPhlAn values are relative abundances. The page shows no read counts for them, and a profile from one database version may name clades differently from another, so the cross-sample table may not join them.
 - Tested on four real MetaPhlAn profiles (databases `mpa_v31_CHOCOPhlAn_201901` and `mpa_vOct22_CHOCOPhlAnSGB_202212`; [docs/research.md](docs/research.md), section 11). Not checked: output of other MetaPhlAn 4 releases, values written in exponent form or with 6 or 7 decimal places, the `UNCLASSIFIED` row in a real file.
 - Compared with Krona on the four MetaPhlAn profiles ([docs/research.md](docs/research.md), section 11): with MetaPhlAn's own converter, Krona's chart puts each species at the top level under its taxid, and leaves out the unclassified row, the `t__` rows and groups with no species beneath them. On these small files Krona's path wrote and opened faster; taxachitra's files were smaller.
-- Only headless Chromium has been tested.
-- The largest inputs tested are those under [Measurements](#measurements): 1 sample of 100,000 rows and 50 samples of 5,000 rows, synthetic. Real reports, all small, charted and compared row by row with the file: 9 Kraken2 reports, 3 Bracken reports and 6 Centrifuge-format reports; others were refused as expected ([docs/research.md](docs/research.md), section 11).
+- The page is tested with Playwright 1.65.2's own headless builds of Chromium 159, Firefox 159.0 and WebKit 27.2, on Windows and Linux. These are not the released browsers; Safari, other WebKit browsers on macOS and mobile browsers have not been tested.
+- The largest inputs tested are those under [Measurements](#measurements), all synthetic: 1 sample of 1,000,000 rows, 50 samples of 20,000 rows and 200 samples of 5,000 rows. Real reports, all small, charted and compared row by row with the file: 9 Kraken2 reports, 3 Bracken reports and 6 Centrifuge-format reports; others were refused as expected ([docs/research.md](docs/research.md), section 11).
 
 ## Measurements
 
@@ -202,6 +202,13 @@ python3 -m pytest
 ```
 
 For Playwright 1.65.2 on Windows, the headless shell was a download of about 130 MB.
+
+The browser tests run in Chromium unless `TAXACHITRA_BROWSERS` names others (`chromium`, `firefox`, `webkit`, comma-separated). For Playwright 1.65.2 on Windows, Firefox was a download of 132 MB and WebKit 65 MB:
+
+```bash
+python3 -m playwright install firefox webkit
+TAXACHITRA_BROWSERS=firefox,webkit python3 -m pytest tests/browser
+```
 
 ## Background
 

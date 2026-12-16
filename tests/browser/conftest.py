@@ -1,19 +1,26 @@
-"""Browser fixtures: write a chart with the `chart` command and open it in headless Chromium.
+"""Browser fixtures: write a chart with the `chart` command and open it in a headless browser.
 
 Playwright is a development-only dependency. Each browser test module skips itself with
 pytest.importorskip when it is missing; a skip raised here would skip the whole suite.
 """
 
+import os
+
 import pytest
 
 from taxachitra.cli import main
 
+# Browsers to run every browser test in, comma-separated: chromium (the default), firefox, webkit.
+BROWSERS = os.environ.get("TAXACHITRA_BROWSERS", "chromium").split(",")
 
-@pytest.fixture(scope="session")
-def browser():
+
+@pytest.fixture(scope="session", params=BROWSERS)
+def browser(request):
+    if request.param not in ("chromium", "firefox", "webkit"):
+        raise pytest.UsageError(f"TAXACHITRA_BROWSERS: unknown browser {request.param!r}")
     sync_api = pytest.importorskip("playwright.sync_api")
     with sync_api.sync_playwright() as p:
-        b = p.chromium.launch()
+        b = getattr(p, request.param).launch()
         yield b
         b.close()
 
