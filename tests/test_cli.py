@@ -259,3 +259,27 @@ def test_json_target_is_validated_before_reading(tmp_path, capsys, monkeypatch, 
     streams = capsys.readouterr()
     assert streams.out == "" and "usage:" in streams.err and fragment in streams.err
     assert sorted(f.name for f in tmp_path.iterdir()) == ["good"]
+
+
+@pytest.mark.parametrize("separator", [sep for sep in (os.sep, os.altsep) if sep is not None])
+def test_chart_reports_directory_with_trailing_separator_as_usage_error(separator, tmp_path):
+    directory = tmp_path / "reports"
+    directory.mkdir()
+    path = str(directory) + separator
+    chart = tmp_path / "chart.html"
+
+    result = run_module("chart", "--format", "kraken2", "--json", "-", "-o", str(chart), path)
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert f"{path} is a directory, not a file" in result.stderr
+    assert not chart.exists()
+
+
+def test_chart_retains_empty_sample_name_error_for_missing_path_with_separator(tmp_path):
+    path = str(tmp_path / "missing") + os.sep
+    result = run_module("chart", "--format", "kraken2", "-o", "-", path)
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "a sample name is empty" in result.stderr

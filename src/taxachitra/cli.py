@@ -89,15 +89,18 @@ def _check_chart_args(parser: argparse.ArgumentParser, args: argparse.Namespace)
     _check_target(parser, "--json", args.json, args.files)
     if "-" not in (args.output, args.json) and args.json is not None and _same_file(args.output, args.json):
         parser.error(f"-o and --json name the same file: {args.output}")
-    if args.names is None:
+    infer_names = args.names is None
+    if infer_names:
         args.names = [os.path.basename(f) for f in args.files]
     else:
         args.names = args.names.split(",")
         if len(args.names) != len(args.files):
             parser.error(f"--names gives {len(args.names)} names for {len(args.files)} files")
     seen, columns = set(), {}
-    for name in args.names:
+    for path, name in zip(args.files, args.names):
         if not name:
+            if infer_names and os.path.isdir(path):
+                parser.error(f"{path} is a directory, not a file")
             parser.error("a sample name is empty")
         if name in seen:
             parser.error(f"duplicate sample name: {name}")
