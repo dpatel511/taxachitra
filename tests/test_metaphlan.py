@@ -263,6 +263,20 @@ def test_byte_order_mark_is_one_error_and_the_file_is_read_without_it(tmp_path):
     assert (prof.lines_header, prof.lines_used, prof.lines_rejected) == (4, 8, 0) and accounted(prof)
 
 
+def test_database_line_is_the_first_header_line_after_blank_lines():
+    # #37: the database line was recognised only on line 1 of the file.
+    plain = BASIC.read_text(encoding="utf-8").splitlines(True)
+    prof = parse_profile(["\n", "\n"] + plain)
+    assert prof.database == "#mpa_vTest_202611" and prof.lines_blank == 2 and accounted(prof)
+    assert prof.problems == parse_profile(plain).problems
+    assert "#mpa_vTest_202611" not in prof.other_headers
+
+
+def test_database_line_must_be_the_first_header_line():
+    prof = profile(("k__Bacteria", "2", "100.0"), header=("#SampleID\tsyn", "#mpa_vTest", COLUMNS))
+    assert prof.database is None and "#mpa_vTest" in prof.other_headers
+
+
 def test_byte_order_mark_before_the_column_line():
     prof = parse_profile([BOM + COLUMNS + "\n", "k__A\t1\t100.0\t\n"])
     assert [(p.line_no, p.code) for p in prof.errors] == [(1, "byte_order_mark")]

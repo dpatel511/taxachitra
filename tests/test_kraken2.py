@@ -312,6 +312,26 @@ def test_a_file_keeps_one_field_count():
     assert "expected 6 tab-separated fields" in mixed.problems[0].message
 
 
+def test_a_rejected_first_row_does_not_fix_the_field_count():
+    # #38: an 8-field first row with a bad number must not make the valid 6-field rows field_count.
+    bad = ("54.00", "54x", 54, 5, 0, "U", 0, "unclassified")
+    rep = parse_report(tsv(bad, *SIX[1:]).splitlines(True))
+    assert codes(rep) == ["bad_number"]
+    assert (rep.lines_used, rep.lines_rejected, rep.columns) == (3, 1, 6)
+    assert "minimizer_columns" not in codes(rep, "warning")
+    rep = parse_report(tsv(("54.00", 54, "54x", "U", 0, "unclassified"), *with_minimizers()[1:]).splitlines(True))
+    assert codes(rep) == ["bad_number"] and rep.columns == 8 and rep.lines_used == 3
+    assert "minimizer_columns" in codes(rep, "warning")
+
+
+def test_field_count_is_set_by_the_first_accepted_row():
+    rows = with_minimizers()
+    rep = parse_report(tsv(("54.00", "54x", 54, "U", 0, "unclassified"), rows[1], SIX[2]).splitlines(True))
+    assert rep.columns == 8 and rep.lines_used == 1
+    [fc] = [p for p in rep.problems if p.code == "field_count"]
+    assert (fc.line_no, fc.message) == (3, "expected 8 tab-separated fields, as in the first accepted row, found 6")
+
+
 @pytest.mark.parametrize("count", [5, 7, 9])
 def test_other_field_counts_are_rejected(count):
     rep = parse_report(["\t".join(["1"] * (count - 1) + ["x"]) + "\n"])

@@ -206,12 +206,11 @@ def _mark_parent(stack: list[Node], depth: int) -> None:
 def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optional[Node]:
     fields = line.split("\t")
     if not _field_count_ok(fields, rep):
-        expected = (f"{rep.columns} tab-separated fields, as in the first row" if rep.columns
+        expected = (f"{rep.columns} tab-separated fields, as in the first accepted row" if rep.columns
                     else "6 tab-separated fields" if rep.centrifuge
                     else "6 tab-separated fields (8 with minimizer columns)")
         _problem(rep, line_no, "field_count", f"expected {expected}, found {len(fields)}")
         return None
-    rep.columns = len(fields)
     minimizers = fields[3:5] if len(fields) == 8 else []
     pct_s, clade_s, direct_s, rank, taxid_s, name_field = fields[:3] + fields[-3:]
 
@@ -252,6 +251,7 @@ def _parse_row(line: str, line_no: int, rep: Report, stack: list[Node]) -> Optio
         return None
 
     parent = stack[depth - 1] if depth else None
+    rep.columns = len(fields)  # set by the first accepted row, so a rejected row cannot fix it
     return Node(line_no, taxid, name, rank, depth, pct, clade, direct, parent)
 
 
