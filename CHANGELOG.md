@@ -2,6 +2,23 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the interface listed under "Public interface" in the README may change in any minor release, and every such change is listed below.
 
+## 0.1.3 (2026-12-17)
+
+Speed, tests and documentation. The interface is unchanged: no new flag, problem code or JSON field, and every exit status is as before.
+
+### Performance
+
+- Kraken2, Bracken, Centrifuge: reading a report checked every character in turn for bytes that are not valid UTF-8; it is now one pattern search per line. Writing a chart of 1,000,000 rows took 11.2 s instead of 15.0 s (median of 3 runs on one machine; README, Measurements), and the charts are byte-identical. The reported slowdown with many samples was not reproduced: the writing time follows the total number of rows, not the number of samples (#40).
+
+### Tests
+
+- The browser tests can also run in Firefox and WebKit (`TAXACHITRA_BROWSERS`), and CI runs them in both, on Linux and Windows (#41).
+
+### Documentation
+
+- `docs/audits/converter_study.py` repeats the comparison with the nf-core/taxprofiler chart path from pinned sources, each input checked by its SHA-256 (#44).
+- README: writing times and memory for one large report and for many samples, the largest inputs tested, and the browsers tested.
+
 ## 0.1.2 (2026-12-16)
 
 Fixes from a review of 0.1.1. The interface is unchanged: no new flag, problem code or JSON field, and every exit status is as before.
