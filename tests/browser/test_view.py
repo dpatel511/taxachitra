@@ -188,7 +188,9 @@ def test_sample_switch_changes_totals_and_keeps_the_focused_taxid(open_chart):
 def test_click_zooms_and_the_breadcrumb_returns(open_chart):
     page = open_chart({"basic.kreport": BASIC})
     assert column0_lines(page) == [2, 1]  # root (800) above unclassified (200)
-    box(page, 4).click()  # Bacteria
+    # Click the box's rectangle, as a user does. Firefox's bounding box of the group also covers
+    # the label text that the nested svg clips, so the group's centre lies in the next column.
+    box(page, 4).locator("rect").click()  # Bacteria
     assert state(page)["focusLine"] == 4 and state(page)["selectedLine"] == 4
     assert column0_lines(page) == [4]
     crumbs = page.locator("#breadcrumb button")
