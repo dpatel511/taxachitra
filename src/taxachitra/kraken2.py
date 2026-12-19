@@ -29,6 +29,7 @@ clade mismatches stay errors.
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import io
 import math
@@ -171,10 +172,23 @@ def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool =
     return rep
 
 
+def utf16_error(data: bytes) -> Optional[tuple[Problem, int]]:
+    if not data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) or data.startswith(codecs.BOM_UTF32_LE):
+        return None
+    problem = Problem(1, "bad_encoding", "file looks like UTF-16; convert it to UTF-8 or ASCII")
+    # Decode only to count rejected lines: splitting the raw bytes breaks UTF-16 CRLF pairs.
+    with io.TextIOWrapper(io.BytesIO(data), encoding="utf-16", errors="replace", newline="") as text:
+        return problem, sum(1 for _ in text)
+
+
 def read_report(path: str, bracken: bool = False, centrifuge: bool = False) -> Report:
     """Parse the file; ``sha256`` is the hash of the same bytes that were parsed."""
     with open(path, "rb") as fh:
         data = fh.read()
+    if error := utf16_error(data):
+        problem, count = error
+        return Report(centrifuge=centrifuge, problems=[problem], lines_total=count, lines_rejected=count,
+                      sha256=hashlib.sha256(data).hexdigest())
     # newline="" splits on \n, \r and \r\n only, unlike str.splitlines().
     text = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="surrogateescape", newline="")
     rep = parse_report(text, bracken, centrifuge)
