@@ -57,6 +57,19 @@ def report(tmp_path, name, text):
     return str(p)
 
 
+@pytest.mark.parametrize("fmt", ["kraken2", "metaphlan"])
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_utf16_bom_reports_one_encoding_error(tmp_path, capsys, fmt, encoding):
+    p = tmp_path / "report"
+    p.write_bytes(("\ufeff" + GOOD.replace("\n", "\r\n")).encode(encoding))
+    assert main(["check", "--format", fmt, str(p)]) == 1
+    err = capsys.readouterr().err
+    assert err.count(": error ") == 1
+    assert f"{p}:1: error bad_encoding:" in err
+    assert "UTF-16" in err and "convert" in err and "UTF-8" in err
+    assert "lines total=2" in err and "rejected=2" in err
+
+
 def test_good_file_exit_0_summary_on_stderr(tmp_path, capsys):
     p = report(tmp_path, "good", GOOD)
     assert main(["check", "--format", "kraken2", p]) == 0
