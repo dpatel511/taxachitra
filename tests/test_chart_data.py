@@ -63,6 +63,13 @@ def test_no_unclassified_row_gives_null(tmp_path):
     assert s["unclassified"] is None and s["total"] == 5
 
 
+def test_a_nested_taxid_0_row_is_not_unclassified(tmp_path):
+    # #64
+    p = report(tmp_path, "r", "100.00\t100\t90\tR\t1\troot\n10.00\t10\t10\tS\t0\t  zero\n")
+    s = embedded(render_html(build_data([("r", read_report(p))], "kraken2")))["samples"][0]
+    assert s["unclassified"] is None and s["total"] == 100
+
+
 def test_bracken_warning_is_carried(tmp_path):
     rep = read_report(report(tmp_path, "mm", MISMATCH), bracken=True)
     s = embedded(render_html(build_data([("mm", rep)], "bracken")))["samples"][0]

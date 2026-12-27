@@ -95,6 +95,21 @@ def test_report_without_unclassified_row():
     assert rep.ok and rep.total == 50 and 0 not in rep.by_taxid
 
 
+def test_unclassified_is_the_top_level_u_row_only():
+    # #64: a nested row with taxid 0 is not the unclassified row; the top-level U row is,
+    # whatever its taxid.
+    nested = parse_report(tsv(
+        ("100.00", 100, 0, "R", 1, "root"),
+        ("100.00", 100, 90, "D", 2, "  Bacteria"),
+        ("10.00", 10, 10, "S", 0, "    weird zero taxid"),
+    ).splitlines(True))
+    assert nested.ok and nested.unclassified is None
+    top_s = parse_report(tsv(("40.00", 4, 4, "S", 0, "zero"), ("60.00", 6, 6, "R", 1, "root")).splitlines(True))
+    assert codes(top_s, "warning") == ["unexpected_top_level"] and top_s.unclassified is None
+    u7 = parse_report(tsv(("40.00", 4, 4, "U", 7, "unclassified"), ("60.00", 6, 6, "R", 1, "root")).splitlines(True))
+    assert u7.ok and u7.unclassified.clade_count == 4
+
+
 def test_same_name_at_different_ranks_kept_apart():
     rep = parse_report(tsv(
         ("100.00", 10, 0, "R", 1, "root"),
@@ -384,6 +399,23 @@ def test_row_of_unknown_depth_does_not_start_a_cascade():
     rep = parse_report(tsv(*rows).splitlines(True))
     assert problems(rep) == [(2, "field_count")]
     assert rep.by_taxid[2].parent.taxid == 1
+
+
+def test_rows_beneath_a_row_of_the_other_layout_are_rejected():
+    # #65: a 6-field row in an 8-field report still ends with its name, so its depth is known.
+    rows = with_minimizers()
+    rows[2] = SIX[2]
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(3, "field_count"), (4, "parent_rejected")]
+
+
+def test_a_row_without_its_name_field_leaves_no_false_mismatch():
+    # #65: with 5 fields the depth is unknown, so no row that could be its parent is checked.
+    rows = [("100.00", 100, 0, "R", 1, "root"), ("100.00", 100, 0, "D", 2, "  Bacteria"),
+            ("40.00", 40, 40, "S", 3, "    B one"), ("60.00", 60, 0, "G", 4),
+            ("60.00", 60, 60, "S", 5, "      child of the rejected row")]
+    rep = parse_report(tsv(*rows).splitlines(True))
+    assert problems(rep) == [(4, "field_count")]
 
 
 def test_rows_beneath_a_non_utf8_row_are_rejected_and_its_parent_not_checked(tmp_path):

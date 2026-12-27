@@ -256,7 +256,7 @@ def _check_file(path: str, fmt: str) -> tuple[dict, Optional[Union[Report, Profi
             "unclassified": None if unclassified is None else unclassified.text,
         })
     else:
-        unclassified = rep.by_taxid.get(0)
+        unclassified = rep.unclassified
         entry.update({
             "lines": {"total": rep.lines_total, "used": rep.lines_used, "blank": rep.lines_skipped,
                       "header": 0, "rejected": rep.lines_rejected},

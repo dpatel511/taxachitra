@@ -61,6 +61,8 @@ taxachitra check -h
 - Added 2026-12-01: a rejected row deeper than any row before it allows (`indent_jump`, or any rejected row at such a depth) leaves the deepest row above it unchecked against its children, because the missing count lies in that row's subtree. Before this, that row failed `clade_mismatch`.
 - Added 2026-12-01: a row with an odd indentation (`odd_indent`, or any other rejected row indented by an odd number of spaces) is at depth floor(n/2) or ceil(n/2). It starts no `parent_rejected` cascade; the possible parents at both depths are not checked against their children; and rows on the stack deeper than ceil(n/2) - 1 are closed, so a later deeper row is not attached to a row before it. Before this, the row was taken to be at floor(n/2), so a correct sibling at ceil(n/2) could be rejected as `parent_rejected` and its parent fail `clade_mismatch`.
 - Added 2026-12-01: a taxid above 2^63 - 1 rejects the row (`bad_number`), as a count does, and a count or taxid with more digits than Python converts gets the same message instead of Python's own text. A percentage too large to read as a finite number (hundreds of digits) rejects the row (`bad_number`); before this it was read as infinity.
+- Added 2026-12-27 (#65): a row with 6 or 8 fields ends with its name in both layouts, so a row of one layout in a file of the other (`field_count`) has a known indentation and is treated as other rejected rows: the rows beneath it are rejected as `parent_rejected` and its parent is not checked against its children. A row with any other field count has no known name field and so no known depth: it starts no cascade, and no row then open above it is checked against its children. Before this, both kinds started no cascade and checked every row, so the rows beneath them were attached to a previous row, which then failed `clade_mismatch`.
+- Added 2026-12-27 (#64): the unclassified row is the first top-level row with rank code `U`, whatever its taxid. Before this it was the first row with taxid 0 at any depth or rank.
 - Options are validated before any file is read.
 
 ### Streams
@@ -112,7 +114,7 @@ The example shows one of the 88 problems of Bracken's sample report; real output
 - `path`: as given on the command line. `inputs` is in command-line order.
 - `status`: `ok`, `invalid` or `unreadable`.
 - `total`: the sum of the clade counts of the top-level rows that were used (`Report.total`), including the unclassified row. It is not the root row's count. In an `invalid` file it covers only the used rows.
-- `unclassified`: clade count of the taxid 0 row, or `null` if there is none. Never 0 to mean absent.
+- `unclassified`: clade count of the first top-level `U` row (taxid 0 in Kraken2, Bracken and Centrifuge output), or `null` if there is none. Never 0 to mean absent.
 - `line` and `delta` are `null` when they do not apply.
 - For an `unreadable` file, `lines`, `total` and `unclassified` are `null`, and `problems` holds one error with code `unreadable`.
 - Any change to the fields increases `format_version`.
