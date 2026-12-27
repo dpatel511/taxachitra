@@ -112,7 +112,7 @@ These are what scripts and pipelines may rely on. Before 1.0 any of them may cha
 
 ### Problem codes
 
-"Kraken-style" is `kraken2`, `bracken` and `centrifuge`. An error makes the file invalid (exit status 1; `chart` writes no HTML); a warning does not.
+"Kraken-style" is `kraken2`, `bracken` and `centrifuge`. An error makes the file invalid (exit status 1), except `unreadable`, a runtime failure (exit status 3); with any error, `chart` writes no HTML. A warning changes neither. With several files, the exit status is the highest of theirs.
 
 | Code | Severity | Formats | Meaning |
 |---|---|---|---|
