@@ -2,6 +2,8 @@
 
 Dated 2026-11-28. Status: **approved 2026-11-28; built 2026-11-29** on branch `feat/metaphlan`, including the comparison with Krona (research.md section 11). Related: [chart-design.md](chart-design.md) (the page this extends), [research.md](research.md).
 
+This is the design as approved; it was first released in 0.1.0 (2026-12-01), where every TSV export ends with a `unit` column. The [README](../README.md) describes the released program.
+
 ## Intent
 
 Let `check` and `chart` read MetaPhlAn profiles, so that MetaPhlAn users get the same checked, offline chart that Kraken2 and Bracken users get now. nf-core/taxprofiler draws no Krona chart for MetaPhlAn (research.md section 2), and the converter MetaPhlAn ships (below) appears to drop rows.
@@ -36,7 +38,7 @@ Four public files, downloaded 2026-11-28, not committed:
 |---|---|---|---|---|
 | `lil_bub_pe_SRR22078166_metaphlan3-db.metaphlan_profile.txt` | MultiQC/test-data at `76d68e699f4d`, `data/modules/metaphlan/` (MIT) | 37,136 | `f0b8f2d6…71c470` | `#mpa_v31_CHOCOPhlAn_201901` |
 | `ERR7569997.txt` | taxprofiler/taxpasta at `a9b2e581a0a9`, `tests/data/metaphlan/` (Apache-2.0) | 136,776 | `ba344f5f…a6e07f` | `#mpa_vOct22_CHOCOPhlAnSGB_202212` |
-| `MOCK_001_Illumina_Hiseq_3000_se_metaphlan3-db.metaphlan3_profile.txt` | same (Apache-2.0) | 28,592 | `5fc8ae79…7eedee` | `#mpa_v31_CHOCOPhlAn_201901` |
+| `MOCK_001_Illumina_Hiseq_3000_se_metaphlan3-db.metaphlan3_profile.txt` | same (Apache-2.0) | 28,592 | `5fc8ae79…3eedee` | `#mpa_v31_CHOCOPhlAn_201901` |
 | `MOCK_002_Minion_R9_se_metaphlan3-db.metaphlan3_profile.txt` | same (Apache-2.0) | 470 | `15d60c97…b6f07` | `#mpa_v31_CHOCOPhlAn_201901` |
 
 Observed in all four:

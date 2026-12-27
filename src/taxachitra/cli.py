@@ -155,7 +155,7 @@ def _run_chart(args: argparse.Namespace) -> int:
     # build_data does not validate, so it only ever sees reports without errors.
     if status == OK:
         try:
-            _write_text(render_html(build_data(samples, args.format)), args.output, lf=True)
+            _write_text(render_html(build_data(samples, args.format)), args.output)
         except OSError as exc:
             _log(f"{args.output}: error write_failed: {exc}")
             status = RUNTIME
@@ -187,27 +187,23 @@ def _same_file(a: str, b: str) -> bool:
     return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
 
 
-def _write_text(text: str, dest: str, lf: bool = False) -> None:
+def _write_text(text: str, dest: str) -> None:
     """Write to stdout for "-"; otherwise the file at dest is complete or untouched.
 
-    With lf, the text is written as UTF-8 bytes with its LF line endings on every platform.
+    The text is written as UTF-8 bytes with its LF line endings on every platform.
     """
     if dest == "-":
         try:
             sys.stdout.flush()
-            if lf:
-                sys.stdout.buffer.write(text.encode("utf-8"))
-                sys.stdout.buffer.flush()
-            else:
-                sys.stdout.write(text)
-                sys.stdout.flush()
+            sys.stdout.buffer.write(text.encode("utf-8"))
+            sys.stdout.buffer.flush()
         except OSError:
             _discard_stdout()
             raise
         return
     # open(..., "x") rather than tempfile: the result keeps the usual file permissions.
     tmp = f"{dest}.{os.getpid()}.tmp"
-    handle = open(tmp, "x", encoding="utf-8", newline="\n" if lf else None)
+    handle = open(tmp, "x", encoding="utf-8", newline="\n")
     try:
         with handle:
             handle.write(text)

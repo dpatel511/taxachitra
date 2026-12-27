@@ -67,7 +67,7 @@ taxachitra chart --format {kraken2,bracken,centrifuge,metaphlan} -o PATH|- [--na
 | `--format` | Required. Applies to every file in the run. |
 | `--json PATH` | Write a JSON summary (`format_version` 2) to a new or regular file in an existing directory, or to stdout with `-`. Every entry states its unit and counts header lines; MetaPhlAn totals, unclassified values and differences are exact decimal strings. `chart` writes the summary `check` writes; a report with a count, a taxid or a total above 2^53 - 1, which the chart cannot hold exactly, is listed there with the error `count_too_large`. |
 | `--quiet` | Print errors, plus one warning count line for each file with warnings. |
-| `-o PATH` | `chart` only, required. Write the HTML to a new or regular file in an existing directory, or to stdout with `-`. It must not be an input or the `--json` file, and `-o -` cannot be combined with `--json -`. The file is complete or untouched. Where two spellings name the same new file only on this file system (a trailing dot on Windows, letter case on a case-insensitive file system), `chart` finds it after writing the chart: it keeps the chart, writes no JSON and exits 2. |
+| `-o PATH` | `chart` only, required. Write the HTML to a new or regular file in an existing directory, or to stdout with `-`. It must not be an input or the `--json` file, and `-o -` cannot be combined with `--json -`. The file is complete or untouched. On Windows, two spellings that differ only in letter case are found before anything is written. Where two spellings name the same new file only on this file system (a trailing dot on Windows; letter case on a case-insensitive file system elsewhere, such as macOS's default, not tested), `chart` finds it after writing the chart: it keeps the chart, writes no JSON and exits 2. |
 | `--names A,B,...` | `chart` only. Sample names, one per file, separated by commas (so a name cannot contain a comma). By default the file name without its directory; two samples with the same name are a usage error, so the same file twice needs `--names`. So are two names that differ only by a tab, carriage return or line feed in place of a space, because the cross-sample TSV writes those characters as spaces. |
 
 | Exit status | Meaning |
@@ -97,7 +97,7 @@ A report written by Bracken need not add up: in the sample report shipped with B
 - Rows are identified, and samples joined, by the full clade name: taxids are blank in many MetaPhlAn rows.
 - The header shows the database line, the reads processed and the sample line as written in the file.
 
-Refused: MetaPhlAn's read-statistics table (`estimated_number_of_reads_from_the_clade`) and files without the `#clade_name` column line, which includes MetaPhlAn 2 output. A file that starts with a byte order mark is an error (`byte_order_mark`), reported once on line 1; the rest of the file is still checked as if the mark were absent. A profile with both an `UNKNOWN` and an `UNCLASSIFIED` row is an error (`duplicate_unclassified`, naming both lines).
+Refused: MetaPhlAn's read-statistics table (`estimated_number_of_reads_from_the_clade`) and files without the `#clade_name` column line. A file that starts with a byte order mark is an error (`byte_order_mark`), reported once on line 1; the rest of the file is still checked as if the mark were absent. A profile with both an `UNKNOWN` and an `UNCLASSIFIED` row is an error (`duplicate_unclassified`, naming both lines).
 
 ## Public interface
 
@@ -106,34 +106,69 @@ These are what scripts and pipelines may rely on. Before 1.0 any of them may cha
 - The subcommands `check` and `chart`, and the options listed under [Options](#options).
 - Exit statuses: 0 ok, 1 invalid input, 2 usage error, 3 runtime failure.
 - Results on stdout only where asked (`-o -`, `--json -`); diagnostics, warnings and the per-file line accounting on stderr.
-- The `--json` summary, versioned by its `format_version` (now 2), and its problem codes.
+- The `--json` summary, versioned by its `format_version` (now 2), and its problem codes (below).
 - `taxachitra --version` prints `taxachitra X.Y.Z`.
 - The page is one HTML file with no outside reference, and the same inputs, names and version give a byte-identical file.
+
+### Problem codes
+
+"Kraken-style" is `kraken2`, `bracken` and `centrifuge`. An error makes the file invalid (exit status 1), except `unreadable`, a runtime failure (exit status 3); with any error, `chart` writes no HTML. A warning changes neither. With several files, the exit status is the highest of theirs.
+
+| Code | Severity | Formats | Meaning |
+|---|---|---|---|
+| `unreadable` | error | all | The file cannot be read (exit status 3). |
+| `count_too_large` | error | all, `chart` only | A count, a taxid or the total is above 2^53 - 1, which the page cannot hold exactly. |
+| `empty_report` | error | all | No data rows. |
+| `bad_encoding` | error | all | A line is not valid UTF-8; or the file starts with a UTF-16 byte order mark (one error for the file). |
+| `field_count` | error | all | A row does not have the number of tab-separated fields expected. |
+| `bad_number` | error | all | A count, taxid, percentage, minimizer count or relative abundance is not a number of the accepted form and size. |
+| `unknown_rank` | error | Kraken-style | A rank code the format does not use. |
+| `empty_name` | error | Kraken-style | The name field is empty. |
+| `odd_indent` | error | Kraken-style | The name is indented by an odd number of spaces. |
+| `indent_jump` | error | Kraken-style | A row is more than one level deeper than any row that could be its parent. |
+| `parent_rejected` | error | Kraken-style | A row beneath a rejected row. |
+| `duplicate_taxid` | error | Kraken-style | A taxid already seen on an earlier line. |
+| `clade_mismatch` | error; warning for `bracken` and `metaphlan` | all | A row's value differs from its direct count plus the rows beneath it (MetaPhlAn: from the rows beneath it, by more than rounding); the difference is in `delta`. |
+| `unexpected_top_level` | warning | Kraken-style | A top-level row is neither the unclassified row nor root. |
+| `pct_mismatch` | warning | Kraken-style | The percentage column differs from the clade count over the total by more than its rounding. |
+| `minimizer_columns` | warning | `kraken2`, `bracken` | The report has Kraken2's two minimizer columns, which are checked but not shown. |
+| `byte_order_mark` | error | `metaphlan` | The file starts with a UTF-8 byte order mark. |
+| `missing_header` | error | `metaphlan` | No `#clade_name` column line before the data. |
+| `misplaced_header` | error | `metaphlan` | A `#` line after the first data line. |
+| `unsupported_table` | error | `metaphlan` | The columns are not those of MetaPhlAn's default table. |
+| `bad_clade_name` | error | `metaphlan` | A clade name is not a `\|`-joined path of `x__name` parts. |
+| `bad_rank_order` | error | `metaphlan` | A clade name's levels are not in rank order, or there are too many. |
+| `bad_taxid_path` | error | `metaphlan` | The taxid path does not match the clade name's levels, or an `UNKNOWN` or `UNCLASSIFIED` row's taxid is not `-1`. |
+| `duplicate_clade` | error | `metaphlan` | A clade name already seen on an earlier line. |
+| `duplicate_unclassified` | error | `metaphlan` | Both an `UNKNOWN` and an `UNCLASSIFIED` row. |
+| `missing_row` | warning | `metaphlan` | A group with rows beneath it has no row of its own. |
+| `no_rows_beneath` | warning | `metaphlan` | A row with nothing beneath it above the deepest rank in the file. |
+| `total_not_100` | warning | `metaphlan` | The top-level rows do not sum to 100. |
 
 ## The chart page
 
 One HTML file with every report row embedded and no external reference; a content security policy forbids network loading. It shows:
 
-- a header per sample: total with its unit (Kraken2: fragments; Bracken: count, Bracken estimate; Centrifuge: reads, a mate pair counting once), unclassified count and percentage, the check result with its warnings, and, folded into the check result, the file's SHA-256, the tool version and (MetaPhlAn) the header lines read from the file;
+- a header per sample: total with its unit (Kraken2: fragments; Bracken: count, Bracken estimate; Centrifuge: reads, a mate pair counting once; MetaPhlAn: relative abundance, %), unclassified count and percentage (MetaPhlAn: the value in the file), the check result with its warnings, and, folded into the check result, the file's SHA-256, the tool version and (MetaPhlAn) the header lines read from the file;
 - an icicle chart, all ranks shown, six to twelve columns on opening (below); click or Enter zooms, a breadcrumb returns, arrow keys move between boxes. Direct counts (not repeated for a row with nothing beneath it), boxes too thin to draw (merged as "k smaller taxa") and, for Bracken, "unaccounted" counts and "children exceed this clade" marks (worded "direct + children exceed" when the row's direct count is part of the excess) are drawn and labelled where they fit;
 - rows with the same value, each the only row beneath the one before and holding nothing of its own, drawn as one box with their names joined by "›" (every row stays in the table, and the tooltip and details give each row's value), so a column holds the next split; the chart opens with enough columns (6 to 12) to reach the first real split of its largest lineage ([docs/chain-design.md](docs/chain-design.md));
 - above the chart, any top-level row drawn too thin to read (for example root beside 99% unclassified reads) is named with its count and a Show button that zooms to it, and the exported figure's caption names it too; the chart itself stays to scale;
 - a "main ranks only" switch that states how many rows it hides and shows their counts in the nearest shown ancestor;
-- details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings;
-- a table of every row of the current sample, sortable and searchable (part of a name, ignoring case, or an exact taxid); search also marks matches in the chart and states how many matching rows have a box there (each row in a box of rows with the same value counts) and how many are in the table only;
-- with more than one sample, a cross-sample table: one row per taxid, clade count and percentage per sample, direct counts on request. A taxid missing from a report is "not listed", never 0; a taxid whose name, rank or lineage differs between samples is flagged with each variant shown;
-- export: SVG and PNG of the chart with a caption, TSV of the current sample and of the cross-sample table (`NA` where a taxid is not listed). Every TSV ends with a `unit` column holding the unit shown in the page header (for example `fragments`), the same on every row. A name or sample name that starts with `=`, `+`, `-` or `@` is written with a `'` before it, so that a spreadsheet reads it as text, not as a formula.
+- details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings (MetaPhlAn: the clade name, the relative abundance as written and its share of the nearest ancestor that has a row, in place of the counts and percentages);
+- a table of every row of the current sample, sortable and searchable (part of a name, or of the full clade name for MetaPhlAn, ignoring case, or an exact taxid); search also marks matches in the chart and states how many matching rows have a box there (each row in a box of rows with the same value counts) and how many are in the table only;
+- with more than one sample, a cross-sample table. Kraken2, Bracken and Centrifuge: one row per taxid, clade count and percentage per sample, direct counts on request; a taxid missing from a report is "not listed", never 0, and a taxid whose name, rank or lineage differs between samples is flagged with each variant shown. MetaPhlAn: one row per clade name, with the relative abundance as written per sample; a clade missing from a file is "not listed", never 0, a group with rows beneath it but no row of its own is "no row in this file", and a clade whose taxid differs between samples is flagged with each variant shown;
+- export: SVG and PNG of the chart with a caption, TSV of the current sample and of the cross-sample table (`NA` where a sample does not list the taxid or, for MetaPhlAn, has no row for the clade name). Every TSV ends with a `unit` column holding the unit shown in the page header (for example `fragments`), the same on every row. A name or sample name that starts with `=`, `+`, `-` or `@` is written with a `'` before it, so that a spreadsheet reads it as text, not as a formula.
 
-Percentages are computed from the counts (clade count over the sum of the top-level rows), not copied from the report's rounded column.
+For Kraken2, Bracken and Centrifuge, percentages are computed from the counts (clade count over the sum of the top-level rows), not copied from the report's rounded column. MetaPhlAn's relative abundances are shown as written in the file.
 
 ### What the chart cannot show, and what has not been checked
 
 - It carries no evidence that a hit is real. A six-column report holds no coverage or k-mer data, and no database or run parameters, so the page cannot show them.
-- Samples are joined by taxid. Reports made with different databases or taxonomies may use the same taxid for different taxa.
-- In the cross-sample table, a renamed ancestor flags every descendant, because a lineage is compared by its ancestors' names.
+- Samples are joined by taxid (MetaPhlAn: by clade name). Reports made with different databases or taxonomies may use the same taxid for different taxa.
+- In the cross-sample table (not for MetaPhlAn), a renamed ancestor flags every descendant, because a lineage is compared by its ancestors' names.
 - The colour of a taxon follows its phylum in that sample's own report, or, where it has no phylum above it (often in virus-only reports), its class, then its order; so it can differ between samples. Six colours are shared among all of them, so two lineages can have the same colour.
 - The Bracken unit, shown as "count (Bracken estimate)" in the page and the TSVs, has not been verified.
-- Taxon names in both TSVs, and sample names in the cross-sample TSV's head, are written unquoted and unchanged, except that a tab, carriage return or line feed becomes a space, and that in the cross-sample TSV the differing names of a flagged taxid are joined with "; ". Read the files with quoting turned off (pandas `quoting=3`, R `quote=""`). A spreadsheet program may run a name that starts with `=`, `+`, `-` or `@` as a formula.
+- Taxon names in both TSVs, and sample names in the cross-sample TSV's head, are written unquoted and unchanged, except that a tab, carriage return or line feed becomes a space, that one starting with `=`, `+`, `-` or `@` gets a `'` before it (above), and that in the cross-sample TSV the differing names of a flagged taxid are joined with "; ". Read the files with quoting turned off (pandas `quoting=3`, R `quote=""`).
 - Label widths are measured in the page's font. A name that does not fit a box is shortened with "…"; a line with a number (a count and percentage, a remainder or merged-block label, a mismatch) is shown whole or left out. The full number of any box is in its tooltip; a row's counts are also in the details and the table; the sums of merged blocks are only in the tooltip.
 - The exported SVG fixes the length of each text line. A viewer that ignores that length and uses a wider font may clip the text, including a count, with no mark that it was cut.
 - MetaPhlAn values are relative abundances. The page shows no read counts for them, and a profile from one database version may name clades differently from another, so the cross-sample table may not join them.
@@ -149,7 +184,7 @@ Compared with the nf-core/taxprofiler chart path (KrakenTools 1.2.1 `kreport2kro
 Writing large inputs, measured 2026-12-16 with [docs/audits/measure_many_samples.py](docs/audits/measure_many_samples.py) on synthetic Kraken2 reports of the shape described below, the same taxids in every sample. Before: `main` at `f48f3dd` (0.1.2); after: the same with one pattern search per line for bytes that are not valid UTF-8 (issue #40). Each run was pinned to one performance core at high priority, before and after alternating, 3 rounds; the time is inside `main()`, as the median with the range. Unpinned, one run of the same input took between 14 and 34 s. Same machine as below, Python 3.13.14. Before and after wrote byte-identical charts.
 
 ```powershell
-cmd /c 'start "" /b /wait /high /affinity 3 .venv\Scripts\python.exe docs\audits\measure_many_samples.py WORK --runs 1'
+cmd /c 'start "" /b /wait /high /affinity 3 .venv\Scripts\python.exe docs\audits\measure_many_samples.py WORK --src SRC --runs 1'
 ```
 
 | Input | Input size | HTML file | Writing, before | Writing, after | Writer peak working set |
@@ -186,7 +221,7 @@ Zoom and the cross-sample tab are timed until the next frame after the click. Th
 
 ## Testing
 
-Tested with Python 3.13 on Windows and Python 3.12 on Linux (WSL 2). On Linux the browser tests were skipped: Playwright is not installed there. The automated tests use synthetic data. Two real Kraken2 v2.0.8_beta reports and Bracken's sample report were also run by hand; see section 11 of [docs/research.md](docs/research.md).
+Tested with Python 3.13 on Windows and Python 3.12 on Linux (WSL 2), where the browser tests were not run. CI runs the whole suite, browser tests included, on Linux and Windows. The automated tests use synthetic data. Two real Kraken2 v2.0.8_beta reports and Bracken's sample report were also run by hand; see section 11 of [docs/research.md](docs/research.md).
 
 ```bash
 python3 -m pip install pytest

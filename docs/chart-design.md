@@ -2,6 +2,8 @@
 
 Dated 2026-11-27. Status: **approved 2026-11-27**, including the proposals below. **Built 2026-11-28** (not released): the command, the embedded data, the page (header, controls, icicle, details, current-sample table, cross-sample table, exports) and the measurements of "Done when" item 5, which are in the README. Departures are listed under [Differences from this design](#differences-from-this-design). Evidence: [chart-user-needs.md](chart-user-needs.md) and [research.md](research.md).
 
+This is the design as approved; the command was first released in 0.1.0 (2026-12-01). Later designs added `--format centrifuge` and `--format metaphlan` and moved the embedded data to `format_version` 2 ([metaphlan-design.md](metaphlan-design.md)), and every TSV export ends with a `unit` column. The [README](../README.md) describes the released page.
+
 ## Intent
 
 Turn one or more Kraken2 or Bracken reports into one HTML file that shows the taxonomy and its counts, opens without a network connection, and agrees with the reports. Someone should be able to see where the reads went, look up a taxon, compare the numbers of several samples side by side, and take a figure or table away.
