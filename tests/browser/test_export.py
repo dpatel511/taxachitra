@@ -453,6 +453,29 @@ def test_tsv_names_are_written_as_they_are(open_chart):
     assert page.evaluate("Export.cell('a\\tb\\rc\\nd')") == "a b c d"
 
 
+# #68: a spreadsheet reads a cell that starts with =, +, - or @ as a formula (OWASP, "CSV
+# Injection"); such a name or sample name is written with a ' before it, and nothing else is.
+FORMULA_NAMES = ["=1+2", "+1", "-2+3", "@SUM(1)"]
+FORMULAS = "100.00\t40\t0\tR\t1\troot\n" + "".join(
+    f"25.00\t10\t10\tS\t{i + 2}\t  {n}\n" for i, n in enumerate(FORMULA_NAMES))
+
+
+def test_names_a_spreadsheet_would_read_as_formulas_are_written_as_text(open_chart):
+    page = open_chart({"f.kreport": FORMULAS, "g.kreport": FORMULAS}, names=["=f", "g"])
+    rows = [r.split("\t") for r in page.evaluate("Export.sampleTsv()").split("\n")[1:-1]]
+    assert [r[1] for r in rows] == ["root"] + ["'" + n for n in FORMULA_NAMES]
+    cross = [r.split("\t") for r in page.evaluate("Export.crossTsv()").split("\n")[:-1]]
+    assert cross[0][4:7] == ["'=f_clade", "'=f_direct", "'=f_percent_of_total"]
+    assert cross[0][7] == "g_clade"
+    assert [r[1] for r in cross[1:]] == ["root"] + ["'" + n for n in FORMULA_NAMES]
+
+
+def test_a_centrifuge_rank_dash_stays_as_it_is(open_chart):
+    page = open_chart({"c.txt": "100.00\t10\t0\t-\t1\troot\n100.00\t10\t10\tS\t2\t  -x\n"}, fmt="centrifuge")
+    rows = [r.split("\t") for r in page.evaluate("Export.sampleTsv()").split("\n")[1:-1]]
+    assert [r[1:3] for r in rows] == [["root", "-"], ["'-x", "S"]]
+
+
 # ---- file names -----------------------------------------------------------
 
 @pytest.mark.parametrize("sample", ["my sample (1) \u00e9.kreport", "\u00e9\u00e9\u00e9", "..x..", "basic.kreport"])

@@ -162,6 +162,13 @@ def test_hostile_names_exact_in_tsv(open_chart):
     assert f"k__A|p__B|{name}\tc\tno\t100.0\t100.0\trelative abundance (%)" in page.evaluate("Export.crossTsv()").split("\n")
 
 
+def test_a_sample_name_a_spreadsheet_would_read_as_a_formula_is_written_as_text(open_chart):
+    # #68
+    page = open_chart({"h.metaphlan": BASIC, "g.metaphlan": BASIC}, fmt="metaphlan", names=["@h", "g"])
+    head = page.evaluate("Export.crossTsv()").split("\n")[0].split("\t")
+    assert head[3:5] == ["'@h_relative_abundance", "g_relative_abundance"]
+
+
 def test_search_status_ignores_placeholder_boxes(basic):
     basic.evaluate("App.set({search: 'eury'})")
     status = basic.locator("#search-status").inner_text()
