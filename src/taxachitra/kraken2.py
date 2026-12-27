@@ -93,6 +93,11 @@ class Report:
         return sum(n.clade_count for n in self.roots)
 
     @property
+    def unclassified(self) -> Optional[Node]:
+        """The first top-level row with rank code U, whatever its taxid; None if there is none."""
+        return next((n for n in self.roots if n.rank == "U"), None)
+
+    @property
     def errors(self) -> list[Problem]:
         return [p for p in self.problems if p.severity == "error"]
 
@@ -115,7 +120,7 @@ def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool =
             rep.lines_skipped += 1
             continue
         # The indentation is plain spaces, readable even when the name holds a bad byte.
-        indent = _row_indent(line, rep)
+        indent = _row_indent(line)
         depth = indent // 2 if indent is not None and indent % 2 == 0 else None
         bad_encoding = BAD_BYTE_RE.search(line) is not None
         if barrier is not None and depth is not None:
@@ -146,6 +151,11 @@ def parse_report(lines: Iterable[str], bracken: bool = False, centrifuge: bool =
                 _mark_parent(stack, indent // 2)
                 _mark_parent(stack, indent // 2 + 1)
                 del stack[indent // 2 + 1:]
+            else:
+                # Depth unknown (the name field cannot be found): any row on the stack could be
+                # its parent, so none of them is checked against its children.
+                for n in stack:
+                    n.rejected_child = True
             continue
         rep.lines_used += 1
         rep.nodes.append(node)
@@ -191,10 +201,14 @@ def _field_count_ok(fields: list[str], rep: Report) -> bool:
     return len(fields) in counts and not (rep.columns and len(fields) != rep.columns)
 
 
-def _row_indent(line: str, rep: Report) -> Optional[int]:
-    """Spaces before the name; None when the field count leaves the name field unknown."""
+def _row_indent(line: str) -> Optional[int]:
+    """Spaces before the name; None when the field count leaves the name field unknown.
+
+    Both layouts (6 and 8 fields) end with the name, so a row of either layout has a known
+    indentation, also in a file of the other layout, where it is rejected as field_count.
+    """
     fields = line.split("\t")
-    if not _field_count_ok(fields, rep):
+    if len(fields) not in (6, 8):
         return None
     return len(fields[-1]) - len(fields[-1].lstrip(" "))
 

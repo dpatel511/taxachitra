@@ -38,7 +38,7 @@ def build_data(samples: list[tuple[str, Union[Report, Profile]]], fmt: str) -> d
 
 
 def _sample(name: str, rep: Report, fmt: str) -> dict:
-    unclassified = rep.by_taxid.get(0)
+    unclassified = rep.unclassified
     return {
         "name": name,
         "sha256": rep.sha256,

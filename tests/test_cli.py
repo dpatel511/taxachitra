@@ -166,6 +166,15 @@ def test_json_stdout_fields_and_values(tmp_path, capsys):
         "problems": [{"line": 1, "severity": "warning", "code": "clade_mismatch", "delta": 3}]}]}
 
 
+def test_a_nested_taxid_0_row_is_not_unclassified(tmp_path, capsys):
+    # #64
+    p = report(tmp_path, "n0", "100.00\t100\t90\tR\t1\troot\n10.00\t10\t10\tS\t0\t  zero\n")
+    assert main(["check", "--format", "kraken2", "--json", "-", p]) == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out)["inputs"][0]["unclassified"] is None
+    assert "total=100 unclassified=none;" in out.err
+
+
 def test_json_unreadable_entry_and_order(tmp_path, capsys):
     good, missing = report(tmp_path, "good", GOOD), str(tmp_path / "nope")
     assert main(["check", "--format", "kraken2", "--json", "-", missing, good]) == 3
