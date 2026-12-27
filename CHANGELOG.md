@@ -2,6 +2,25 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the interface listed under "Public interface" in the README may change in any minor release, and every such change is listed below.
 
+## 0.1.4 (2026-12-27)
+
+Fixes from an audit of 0.1.3. The interface is unchanged: no new flag, problem code or JSON field, and every exit status is as before.
+
+### Fixed
+
+- Kraken2, Bracken, Centrifuge: a row with taxid 0 anywhere in the report, for example a nested one, could be reported as the unclassified count, in the JSON summary and on the chart page. Unclassified is now the first top-level row with rank code `U`, whatever its taxid (#64).
+- Kraken2, Bracken, Centrifuge: after a row rejected as `field_count`, the rows beneath it could be attached to an earlier row, and correct rows got false `clade_mismatch` errors. Where the rejected row's depth can be read, the rows beneath it are now rejected as `parent_rejected`; where it cannot, the rows that could be its parent are not checked against their children (#65).
+- A UTF-16 file with a byte order mark gave an error for each piece of a line and never named the cause. It now gives one `bad_encoding` error that says the file looks like UTF-16 (status 1, as before) (#67).
+- TSV exports: a taxon, clade or sample name that starts with `=`, `+`, `-` or `@` is written with a `'` before it, so that a spreadsheet reads it as text and not as a formula. Scripts that match such names in the exported files need to allow for the `'` (#68).
+- The JSON summary (`--json`) had CRLF line endings on Windows; it now has LF on every platform, to a file and to stdout, as the chart has (#66).
+
+### Documentation
+
+- README: a table of every problem code, with its severity, formats and meaning, and MetaPhlAn's behaviour on the chart page described separately (#69).
+- Corrections in the README, `docs/research.md` and the design documents, which now say that they show the design as approved (#69).
+
+Thanks to @hunkyukang (#67) for the fix.
+
 ## 0.1.3 (2026-12-17)
 
 Speed, tests and documentation. The interface is unchanged: no new flag, problem code or JSON field, and every exit status is as before.
