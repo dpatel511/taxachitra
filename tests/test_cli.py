@@ -207,6 +207,18 @@ def test_json_file_written_and_replaced(tmp_path, capsys):
     assert sorted(f.name for f in tmp_path.iterdir()) == ["good", "s.json"]
 
 
+def test_json_has_lf_line_endings_on_every_platform(tmp_path):
+    # #66: to a file and to stdout, as the HTML.
+    p = report(tmp_path, "good", GOOD)
+    out = tmp_path / "s.json"
+    assert main(["check", "--format", "kraken2", "--json", str(out), p]) == 0
+    data = out.read_bytes()
+    assert data.startswith(b"{\n") and b"\r" not in data
+    run = subprocess.run([sys.executable, "-m", "taxachitra", "check", "--format", "kraken2", "--json", "-", p],
+                         capture_output=True, env={**os.environ, "PYTHONPATH": str(SRC)})
+    assert run.returncode == 0 and run.stdout == data
+
+
 def test_json_naming_an_input_is_refused(tmp_path, monkeypatch):
     p = report(tmp_path, "good", GOOD)
     monkeypatch.chdir(tmp_path)

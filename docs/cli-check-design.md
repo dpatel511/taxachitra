@@ -2,6 +2,8 @@
 
 Dated 2026-11-27. Status: **approved 2026-11-27**, including the items listed as proposed below. `check` is built and was run on two real Kraken2 v2.0.8_beta reports on 2026-11-27 (research.md section 11).
 
+This is the design as approved. Later changes are in the dated notes in the first section and in later designs: `--format centrifuge` ([centrifuge-design.md](centrifuge-design.md)), and `--format metaphlan` with the JSON summary's `format_version` 2 ([metaphlan-design.md](metaphlan-design.md)). The [README](../README.md) describes the released program, including every problem code.
+
 The command is `taxachitra` (name chosen 2026-11-27).
 
 ## Intent
@@ -64,6 +66,7 @@ taxachitra check -h
 - Added 2026-12-21 (#67): a file that starts with a UTF-16 byte order mark (LE or BE) is one `bad_encoding` error on line 1 that names UTF-16; its lines are counted, all as rejected, and no row is read.
 - Added 2026-12-27 (#65): a row with 6 or 8 fields ends with its name in both layouts, so a row of one layout in a file of the other (`field_count`) has a known indentation and is treated as other rejected rows: the rows beneath it are rejected as `parent_rejected` and its parent is not checked against its children. A row with any other field count has no known name field and so no known depth: it starts no cascade, and no row then open above it is checked against its children. Before this, both kinds started no cascade and checked every row, so the rows beneath them were attached to a previous row, which then failed `clade_mismatch`.
 - Added 2026-12-27 (#64): the unclassified row is the first top-level row with rank code `U`, whatever its taxid. Before this it was the first row with taxid 0 at any depth or rank.
+- Added 2026-12-27 (#66): the JSON summary is written with LF line endings on every platform, to a file and to stdout, as the chart is. Before this it had CRLF on Windows.
 - Options are validated before any file is read.
 
 ### Streams
