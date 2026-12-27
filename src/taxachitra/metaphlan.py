@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Iterable, Optional
 
-from taxachitra.kraken2 import Problem
+from taxachitra.kraken2 import Problem, utf16_error
 
 RANKS = "kpcofgst"
 UNCLASSIFIED_NAMES = ("UNKNOWN", "UNCLASSIFIED")
@@ -102,6 +102,10 @@ def read_profile(path: str) -> Profile:
     """Parse the file; ``sha256`` is the hash of the same bytes that were parsed."""
     with open(path, "rb") as fh:
         data = fh.read()
+    if error := utf16_error(data):
+        problem, count = error
+        return Profile(problems=[problem], lines_total=count, lines_rejected=count,
+                      sha256=hashlib.sha256(data).hexdigest())
     # newline="" splits on \n, \r and \r\n only, unlike str.splitlines().
     text = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8", errors="surrogateescape", newline="")
     prof = parse_profile(text)
