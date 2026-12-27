@@ -253,13 +253,21 @@ var Export = (function () {
   // A tab, carriage return or newline would end a field or a row; each becomes a space.
   function cell(text) { return String(text).replace(/[\t\r\n]/g, " "); }
 
+  // A name or sample name, as cell() writes it. A spreadsheet reads a cell that starts with =, +,
+  // - or @ as a formula (OWASP, "CSV Injection"), so such a cell gets a ' before it. Rank codes
+  // come from a fixed list, Centrifuge's "-" among them, and are written as they are.
+  function nameCell(text) {
+    var t = cell(text);
+    return /^[=+\-@]/.test(t) ? "'" + t : t;
+  }
+
   // Every report row of the current sample, in report order, whatever the page shows.
   function sampleTsv() {
     var i = App.state().sampleIndex, s = App.data.samples[i], out = [HEADER], unit = View.units[App.data.format];
     if (App.data.format === "metaphlan") return mpaSampleTsv(i);
     App.tree(i).order.forEach(function (n) {
       var p = Model.percent(n.clade, s.total);
-      out.push([n.taxid, cell(n.name), cell(n.rank), n.clade, n.direct, p === null ? "NA" : p.toFixed(6), n.line,
+      out.push([n.taxid, nameCell(n.name), cell(n.rank), n.clade, n.direct, p === null ? "NA" : p.toFixed(6), n.line,
                 unit].join("\t"));
     });
     return out.join("\n") + "\n";
@@ -274,7 +282,7 @@ var Export = (function () {
     App.tree(i).order.filter(function (n) { return !n.placeholder; })
       .sort(function (a, b) { return a.fileLine - b.fileLine; })
       .forEach(function (n) {
-        out.push([cell(n.key), cell(n.rank), n.taxid === null ? "" : n.taxid, n.text, n.fileLine, unit].join("\t"));
+        out.push([nameCell(n.key), cell(n.rank), n.taxid === null ? "" : n.taxid, n.text, n.fileLine, unit].join("\t"));
       });
     return out.join("\n") + "\n";
   }
@@ -282,11 +290,11 @@ var Export = (function () {
   // MetaPhlAn: one row per clade name; NA where a file does not list it or has no row for it.
   function mpaCrossTsv() {
     var head = ["clade_name", "rank", "flagged"], out = [];
-    App.data.samples.forEach(function (s) { head.push(cell(s.name) + "_relative_abundance"); });
+    App.data.samples.forEach(function (s) { head.push(nameCell(s.name) + "_relative_abundance"); });
     head.push("unit");
     out.push(head.join("\t"));
     App.cross().forEach(function (r) {
-      var row = [cell(r.key), cell(Model.distinct(r, "rank").join("; ")), r.flagged ? "yes" : "no"];
+      var row = [nameCell(r.key), cell(Model.distinct(r, "rank").join("; ")), r.flagged ? "yes" : "no"];
       r.per.forEach(function (p) { row.push(!p || p.placeholder ? "NA" : p.text); });
       row.push(View.units.metaphlan);
       out.push(row.join("\t"));
@@ -298,13 +306,13 @@ var Export = (function () {
     if (App.data.format === "metaphlan") return mpaCrossTsv();
     var samples = App.data.samples, head = ["taxid", "name", "rank", "flagged"], out = [];
     samples.forEach(function (s) {
-      var n = cell(s.name);
+      var n = nameCell(s.name);
       head.push(n + "_clade", n + "_direct", n + "_percent_of_total");
     });
     head.push("unit");
     out.push(head.join("\t"));
     App.cross().forEach(function (r) {
-      var row = [r.taxid, cell(Model.distinct(r, "name").join("; ")), cell(Model.distinct(r, "rank").join("; ")),
+      var row = [r.taxid, nameCell(Model.distinct(r, "name").join("; ")), cell(Model.distinct(r, "rank").join("; ")),
                  r.flagged ? "yes" : "no"];
       r.per.forEach(function (p, i) {
         if (!p) { row.push("NA", "NA", "NA"); return; }

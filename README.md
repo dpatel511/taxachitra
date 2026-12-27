@@ -122,7 +122,7 @@ One HTML file with every report row embedded and no external reference; a conten
 - details of the selected row: lineage, rank code, taxid, report line, clade and direct counts, percentage of total and of the report's parent row, and its warnings;
 - a table of every row of the current sample, sortable and searchable (part of a name, ignoring case, or an exact taxid); search also marks matches in the chart and states how many matching rows have a box there (each row in a box of rows with the same value counts) and how many are in the table only;
 - with more than one sample, a cross-sample table: one row per taxid, clade count and percentage per sample, direct counts on request. A taxid missing from a report is "not listed", never 0; a taxid whose name, rank or lineage differs between samples is flagged with each variant shown;
-- export: SVG and PNG of the chart with a caption, TSV of the current sample and of the cross-sample table (`NA` where a taxid is not listed). Every TSV ends with a `unit` column holding the unit shown in the page header (for example `fragments`), the same on every row.
+- export: SVG and PNG of the chart with a caption, TSV of the current sample and of the cross-sample table (`NA` where a taxid is not listed). Every TSV ends with a `unit` column holding the unit shown in the page header (for example `fragments`), the same on every row. A name or sample name that starts with `=`, `+`, `-` or `@` is written with a `'` before it, so that a spreadsheet reads it as text, not as a formula.
 
 Percentages are computed from the counts (clade count over the sum of the top-level rows), not copied from the report's rounded column.
 
