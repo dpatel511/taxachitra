@@ -10,6 +10,8 @@ import pytest
 
 pytest.importorskip("playwright.sync_api")
 
+from test_chains import caption_text  # noqa: E402  (after the skip: it imports Playwright)
+
 # Total 10,000: root is 10 (0.10%), a fraction of a pixel at any chart height.
 MOSTLY_UNCLASSIFIED = ("99.90\t9990\t9990\tU\t0\tunclassified\n"
                        "0.10\t10\t0\tR\t1\troot\n"
@@ -108,7 +110,8 @@ def test_the_note_names_ten_thin_rows_and_counts_the_rest(open_chart):
     assert thin(page).locator("button").count() == 10
     text = thin(page).inner_text(timeout=T)
     assert text.startswith("Too thin to see at this scale: sp1, 1 fragments") and text.endswith("; and 1,990 more top-level rows")
-    figure = page.evaluate("Export.svg()")
-    assert "sp10, 1" in figure and "sp11, 1" not in figure and "1,990 more" in figure
+    figure = caption_text(page)  # lines joined: where they break depends on the font
+    assert "sp10, 1 fragments" in figure and "sp11, 1 fragments" not in figure
+    assert "; and 1,990 more top-level rows" in figure
     page.evaluate("App.set({search: 'sp1999'})")  # every row stays in the table
     assert page.locator('#rows tr[data-line="1999"]').count() == 1
