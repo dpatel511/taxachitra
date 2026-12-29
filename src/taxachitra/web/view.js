@@ -121,6 +121,8 @@ var View = (function () {
 
   // ---- header -------------------------------------------------------------
 
+  var listed = null;  // the sample whose warnings are in the list; there can be thousands
+
   function renderHeader(state) {
     var data = App.data, s = data.samples[state.sampleIndex];
     var select = byId("sample-select");
@@ -157,10 +159,13 @@ var View = (function () {
     if (m && s.rounding.rows) summary += "; " + s.rounding.rows + (s.rounding.rows === 1 ? " row differs" : " rows differ") +
       " from the rows beneath them by rounding only (largest " + s.rounding.max + ")";
     check.querySelector("summary").textContent = summary;
-    var list = check.querySelector("ul");
-    clear(list);
-    s.warnings.forEach(function (w) { list.appendChild(html("li", whereText(w))); });
-    if (!n) list.appendChild(html("li", "No warnings."));
+    if (listed !== s) {
+      var list = check.querySelector("ul");
+      clear(list);
+      s.warnings.forEach(function (w) { list.appendChild(html("li", whereText(w))); });
+      if (!n) list.appendChild(html("li", "No warnings."));
+      listed = s;
+    }
     var source = byId("source"), said = [];
     if (m) {
       if (s.database) said.push("database line in the file: " + s.database);
@@ -268,7 +273,7 @@ var View = (function () {
         ? b.count + (b.count === 1 ? " group" : " groups") + " with no row in this file"
         : b.count + (b.count === 1 ? " smaller taxon: " : " smaller taxa: ") + amount(b.value);
       var s = [head + (b.value === null ? "" : " " + u + (b.placeholders ? " (sum of the listed rows)" : "")) +
-               " under " + v.name + ", merged because each is under 2 px high"];
+               (v ? " under " + v.name : " at the top level") + ", merged because each is under 2 px high"];
       // Placeholder ids follow the file's last line; they are not report lines.
       var fileLines = b.lines.filter(function (l) { return l <= cur.lines.total; });
       var shown = fileLines.slice(0, 20).join(", ");
@@ -354,7 +359,7 @@ var View = (function () {
     var cls = "box " + kind + (REMAINDER[kind] ? " remainder" : "") + (warn ? " warn" : "") +
       (kind === "taxon" && v.node.placeholder ? " placeholder" : "") +
       (kind === "taxon" && (b.chain || [b.line]).indexOf(selected) !== -1 ? " selected" : "") + (match ? " match" : "");
-    var g = svgEl("g", { "data-line": String(b.line), "data-kind": kind, tabindex: "0", "class": cls });
+    var g = svgEl("g", { "data-line": b.line === null ? "" : String(b.line), "data-kind": kind, tabindex: "0", "class": cls });
     if (b.chain) g.setAttribute("data-chain", b.chain.join(" "));
     if (b.value !== null) g.setAttribute("data-value", String(b.value));  // a placeholder has no value
     if (kind === "taxon" && b.over > 0) g.setAttribute("data-over", String(b.over));
@@ -444,7 +449,8 @@ var View = (function () {
 
   // A top-level row drawn thinner than one label line (root beside a large unclassified row) is
   // named above the chart with a button that zooms to it. The chart itself stays to scale.
-  var THIN = 14;
+  // Only the THIN_NAMED largest are named, and the rest counted: a report can have thousands.
+  var THIN = 14, THIN_NAMED = 10;
   // Returns the sentence without its buttons, for the exported figure's caption, or "".
   function renderThin(rows, total) {
     var p = byId("thin"), said = [];
@@ -452,7 +458,7 @@ var View = (function () {
     p.hidden = !rows.length;
     if (!rows.length) return "";
     p.appendChild(document.createTextNode("Too thin to see at this scale: "));
-    rows.forEach(function (r, i) {
+    rows.slice(0, THIN_NAMED).forEach(function (r, i) {
       if (i) p.appendChild(document.createTextNode("; "));
       var text = r.name + ", " + (mpa() ? (r.node.placeholder ? "no row in this file" : r.node.text + "%")
                                         : num(r.clade) + " " + unit() + " (" + pct(r.clade, total) + " of total)");
@@ -460,6 +466,11 @@ var View = (function () {
       p.appendChild(document.createTextNode(text + " "));
       p.appendChild(html("button", "Show", { type: "button", "data-line": String(r.line) }));
     });
+    var rest = rows.length - THIN_NAMED;
+    if (rest > 0) {
+      said.push("and " + num(rest) + (rest === 1 ? " more top-level row" : " more top-level rows"));
+      p.appendChild(document.createTextNode("; " + said[THIN_NAMED]));
+    }
     return "Too thin to see at this scale: " + said.join("; ");
   }
 
@@ -527,10 +538,10 @@ var View = (function () {
       : height + zeroText;
     byId("icicle-note").textContent = note;
     // A chain's box carries its last member's line; a top-level row is the first member of its box.
+    var heights = {};
+    boxes.forEach(function (b) { if (b.kind === "taxon") heights[b.chain ? b.chain[0] : b.line] = b.h; });
     var thin = renderThin(focus ? [] : view.roots.filter(function (r) {
-      if (!(r.size > 0)) return false;
-      var b = boxes.filter(function (x) { return x.kind === "taxon" && (x.chain ? x.chain[0] : x.line) === r.line; })[0];
-      return !b || b.h < THIN;
+      return r.size > 0 && !(heights[r.line] >= THIN);
     }), s.total);
     facts = { zeroRows: notDrawn, uneven: plain && uneven, boxed: boxed, inTaxon: inTaxon, height: height, lead: lead,
               thin: thin, chains: chains, chainNames: chainNames };

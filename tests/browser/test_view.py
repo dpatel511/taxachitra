@@ -160,6 +160,20 @@ def test_check_line_expands_to_every_warning(open_chart):
     assert all(items.nth(i).is_visible() for i in range(2))
 
 
+def test_the_warning_list_is_built_once_per_sample(open_chart):
+    # #71: not again on every zoom, search or resize; a page can hold thousands of warnings.
+    page = open_chart({"b.kreport": MISMATCH, "c.kreport": BASIC}, fmt="bracken")
+    first = page.locator("#check li").first
+    first.evaluate("e => { e.dataset.kept = 'yes'; }")
+    page.evaluate("App.set({focusLine: 1, search: 'a'}); window.dispatchEvent(new Event('resize'))")
+    assert first.get_attribute("data-kept") == "yes"
+    page.evaluate("App.set({sampleIndex: 1})")
+    assert page.locator("#check li").all_text_contents() == ["No warnings."]
+    page.evaluate("App.set({sampleIndex: 0})")
+    texts = page.locator("#check li").all_text_contents()
+    assert len(texts) == 2 and texts[0].startswith("line 1: ") and texts[1].startswith("line 2: ")
+
+
 def test_check_line_counts_blank_lines(open_chart):
     page = open_chart({"basic.kreport": BASIC + "\n"})
     assert page.locator("#check summary").inner_text() == "10 of 11 lines used (1 blank), 0 warnings"

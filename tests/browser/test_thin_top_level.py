@@ -57,3 +57,58 @@ def test_note_returns_on_going_back_to_all(open_chart):
     assert thin(page).is_hidden(timeout=T)
     page.locator('#breadcrumb button[data-line=""]').click(timeout=T)
     assert thin(page).is_visible(timeout=T)
+
+
+# --- many top-level rows (#71): thin ones are merged as at every other level -----------------
+
+def flat(n):
+    """n top-level species of 1 read each, line i holding taxid i."""
+    return "".join(f"{100 / n:.2f}\t1\t1\tS\t{i}\tsp{i}\n" for i in range(1, n + 1))
+
+
+# Total 100,000: A fills the column but for B and C, 20 and 10 reads, each far below 2 px. C's
+# clade count is 3 more than its direct count.
+TWO_THIN = "99.97\t99970\t99970\tS\t11\tA\n0.02\t20\t20\tS\t12\tB\n0.01\t10\t7\tS\t13\tC\n"
+
+
+def boxes(page):
+    return page.locator("#icicle g[data-kind]").evaluate_all(
+        "gs => gs.map(g => [g.dataset.kind, g.dataset.line, Number(g.dataset.value)])")
+
+
+def test_thin_top_level_rows_are_merged_and_their_sum_is_kept(open_chart):
+    page = open_chart({"f.kreport": flat(2000)})
+    assert boxes(page) == [["small", "", 2000]]
+    title = page.locator("#icicle g title").text_content()
+    assert title.startswith("2000 smaller taxa: 2,000 fragments at the top level, merged because each is under 2 px high")
+    assert "report lines: 1, 2, 3" in title and "and 1980 more" in title
+
+
+def test_a_merged_top_level_block_carries_its_rows_mismatch(open_chart):
+    page = open_chart({"b.kreport": TWO_THIN}, fmt="bracken")
+    assert boxes(page) == [["taxon", "1", 99970], ["small", "", 30]]
+    small = page.locator('#icicle g[data-kind="small"]')
+    assert "warn" in small.get_attribute("class")
+    assert "in these merged rows themselves (not rows further below): unaccounted: 3" in small.locator("title").text_content()
+    note = thin(page).inner_text(timeout=T)
+    assert "B, 20 count (Bracken estimate) (0.02% of total)" in note and "C, 10 count" in note and "more" not in note
+    thin(page).locator('button[data-line="3"]').click(timeout=T)
+    assert page.evaluate("App.state().focusLine") == 3
+
+
+def test_choosing_the_merged_top_level_block_changes_nothing(open_chart):
+    page = open_chart({"b.kreport": TWO_THIN}, fmt="bracken")
+    page.evaluate("App.set({selectedLine: 1})")
+    page.locator('#icicle g[data-kind="small"]').dispatch_event("click")
+    assert page.evaluate("[App.state().focusLine, App.state().selectedLine]") == [None, 1]
+
+
+def test_the_note_names_ten_thin_rows_and_counts_the_rest(open_chart):
+    page = open_chart({"f.kreport": flat(2000)})
+    assert thin(page).locator("button").count() == 10
+    text = thin(page).inner_text(timeout=T)
+    assert text.startswith("Too thin to see at this scale: sp1, 1 fragments") and text.endswith("; and 1,990 more top-level rows")
+    figure = page.evaluate("Export.svg()")
+    assert "sp10, 1" in figure and "sp11, 1" not in figure and "1,990 more" in figure
+    page.evaluate("App.set({search: 'sp1999'})")  # every row stays in the table
+    assert page.locator('#rows tr[data-line="1999"]').count() == 1
