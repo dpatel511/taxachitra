@@ -128,10 +128,11 @@ var App = (function () {
     return v === "" || v === null ? null : Number(v);
   }
 
-  // Taxon and merged boxes zoom to their row (a merged box to its parent); remainder
-  // areas select their row.
+  // Taxon and merged boxes zoom to their row (a merged box to its parent; at the top level
+  // it has none, and nothing changes); remainder areas select their row.
   function activate(g) {
     var line = lineOf(g), kind = g.getAttribute("data-kind");
+    if (line === null) return;
     if (kind === "taxon" || kind === "small") set({ focusLine: line, selectedLine: line });
     else set({ selectedLine: line });
   }

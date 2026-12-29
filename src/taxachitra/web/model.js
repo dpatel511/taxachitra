@@ -190,9 +190,10 @@ var Model = (function () {
   }
 
   // Column 0 holds the focused node, or the top-level rows stacked; each later column
-  // holds the children of the column before, then a "small" box for children thinner
-  // than minPx (with the summed mismatches, whether a direct count is part of the summed
-  // excess, and the lines of its members), then the
+  // holds the children of the column before. In both, rows thinner than minPx are merged
+  // into one "small" box after the others (with the summed mismatches, whether a direct
+  // count is part of the summed excess, and the lines of its members); its line is that of
+  // the row they are under, or null at the top level. After a row's children come the
   // remainder areas in REMAINDERS order (each only when above 0).
   function layout(view, focusLine, opts) {
     var columns = opts.columns, minPx = opts.minPx === undefined ? 2 : opts.minPx;
@@ -200,30 +201,13 @@ var Model = (function () {
     var boxes = [];
     var focus = focusLine === null || focusLine === undefined ? null : view.byLine[focusLine];
     var stack = [];
-    if (focus) {
-      var pf = place(focus, 0, 0, colW, opts.height, columns === 1);
-      boxes.push(pf.box);
-      stack.push({ v: pf.v, y: 0, h: opts.height, depth: 0 });
-    } else {
-      var total = 0;
-      view.roots.forEach(function (r) { total += r.size; });
-      var y0 = 0;
-      view.roots.forEach(function (r) {
-        var h = total > 0 ? opts.height * r.size / total : 0;
-        var pr = place(r, 0, y0, colW, h, columns === 1);
-        boxes.push(pr.box);
-        stack.push({ v: pr.v, y: y0, h: h, depth: 0 });
-        y0 += h;
-      });
-    }
-    while (stack.length) {
-      var item = stack.pop(), v = item.v, d = item.depth + 1;
-      if (d >= columns) continue;
-      var x = d * colW, scale = v.size > 0 ? item.h / v.size : 0, y = item.y;
+    // Draws rows downwards from y in column d; returns the y below them.
+    function stackRows(rows, line, d, y, scale) {
+      var x = d * colW;
       var small = { count: 0, value: 0, size: 0, over: 0, overDirect: false, unaccounted: 0, atHidden: 0, lines: [],
                     placeholders: 0 };
-      for (var i = 0; i < v.children.length; i++) {
-        var c = v.children[i], h = c.size * scale;
+      for (var i = 0; i < rows.length; i++) {
+        var c = rows[i], h = c.size * scale;
         if (h < minPx) {
           small.count++;
           if (c.clade === null) small.placeholders++; else small.value += c.clade;  // a placeholder has no value
@@ -243,13 +227,29 @@ var Model = (function () {
       if (small.count) {
         var sh = small.size * scale;
         // A block made only of placeholders has no value.
-        boxes.push({ line: v.line, kind: "small", value: small.count === small.placeholders ? null : small.value,
+        boxes.push({ line: line, kind: "small", value: small.count === small.placeholders ? null : small.value,
                      count: small.count,
                      lines: small.lines, unaccounted: small.unaccounted, atHidden: small.atHidden,
                      placeholders: small.placeholders,
                      x: x, y: y, w: colW, h: sh, over: small.over, overDirect: small.overDirect, more: false });
         y += sh;
       }
+      return y;
+    }
+    if (focus) {
+      var pf = place(focus, 0, 0, colW, opts.height, columns === 1);
+      boxes.push(pf.box);
+      stack.push({ v: pf.v, y: 0, h: opts.height, depth: 0 });
+    } else {
+      var total = 0;
+      view.roots.forEach(function (r) { total += r.size; });
+      stackRows(view.roots, null, 0, 0, total > 0 ? opts.height / total : 0);
+    }
+    while (stack.length) {
+      var item = stack.pop(), v = item.v, d = item.depth + 1;
+      if (d >= columns) continue;
+      var x = d * colW, scale = v.size > 0 ? item.h / v.size : 0;
+      var y = stackRows(v.children, v.line, d, item.y, scale);
       // A row with nothing beneath it whose direct count is its whole clade count would get a box
       // identical to its own; it is drawn once. (A Bracken row whose direct count differs from its
       // clade count keeps the box: it shows why the row is drawn at its size.)
