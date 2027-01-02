@@ -118,6 +118,20 @@ def test_one_row_hidden_is_singular(open_chart):
     assert hidden_count(page) == ("1 row hidden", "1")
 
 
+def test_the_hidden_count_does_not_build_the_main_ranks_view(open_chart):
+    # #73: that view is a second copy of every row; it is built when the switch is first used.
+    page = open_chart({"a.kreport": "100.00\t5\t5\tR\t1\troot\n", "b.kreport": BASIC})
+    assert hidden_count(page) == ("all ranks shown; main ranks only would hide 0 rows", "0")
+    page.evaluate("""() => { const real = Model.viewTree; window.built = [];
+        Model.viewTree = (tree, mainOnly) => { window.built.push(mainOnly); return real(tree, mainOnly); }; }""")
+    page.evaluate("App.set({sampleIndex: 1})")
+    assert hidden_count(page) == ("all ranks shown; main ranks only would hide 2 rows", "0")
+    assert page.evaluate("window.built") == [False]
+    switch(page, True)
+    assert hidden_count(page) == ("2 rows hidden", "2")
+    assert page.evaluate("window.built") == [False, True]
+
+
 def test_the_table_still_lists_every_row(open_chart):
     page = open_chart({"basic.kreport": BASIC})
     switch(page, True)

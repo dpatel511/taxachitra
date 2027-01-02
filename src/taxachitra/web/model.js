@@ -88,17 +88,19 @@ var Model = (function () {
   // hiddenZero is the number of those rows whose clade and direct counts are both 0.
   // unaccounted = max(delta, 0); over = max(-delta, 0), which includes the row's direct count.
   // overDirect: over > 0 and the row has a direct count; hiddenOverDirect: the same for any
-  // hidden row summed into hiddenOver. The tree is not modified.
+  // hidden row summed into hiddenOver. The tree is not modified. In every view, numbered is the
+  // number of rows that main ranks only hides; hidden is the number hidden in this view.
   function viewTree(tree, mainOnly) {
     var shownOf = {};
     var byLine = {};
     var roots = [];
     var order = [];
-    var hidden = 0;
+    var numbered = 0;
     tree.order.forEach(function (n) {
       var up = n.parent ? shownOf[n.parent.line] : null;
-      if (mainOnly && up && notMainRank(n.rank)) {
-        hidden++;
+      var skip = up && notMainRank(n.rank);
+      if (skip) numbered++;
+      if (mainOnly && skip) {
         shownOf[n.line] = up;
         up.hiddenDirect += n.direct;
         up.hiddenUnaccounted += Math.max(n.delta, 0);
@@ -128,7 +130,7 @@ var Model = (function () {
       v.size = Math.max(v.clade, inner);  // a placeholder has no clade: Math.max(null, x) is x
     }
     roots.sort(byCladeThenTaxid);
-    return { roots: roots, hidden: hidden, byLine: byLine };
+    return { roots: roots, hidden: mainOnly ? numbered : 0, numbered: numbered, byLine: byLine };
   }
 
   function size(viewNode) {

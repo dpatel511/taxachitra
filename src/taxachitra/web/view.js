@@ -197,7 +197,7 @@ var View = (function () {
     byId("columns").value = String(state.columns);
     // The switch and the number of rows it hides in this sample (0 while it is off).
     byId("main-ranks").checked = state.mainOnly;
-    var hidden = App.view(state.sampleIndex, true).hidden, count = byId("hidden-count");
+    var hidden = App.view(state.sampleIndex, state.mainOnly).numbered, count = byId("hidden-count");
     var rows = num(hidden) + (hidden === 1 ? " row" : " rows");
     count.textContent = state.mainOnly ? rows + " hidden" : "all ranks shown; main ranks only would hide " + rows;
     count.setAttribute("data-value", String(state.mainOnly ? hidden : 0));
